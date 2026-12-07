@@ -1016,6 +1016,8 @@ export function OnboardingPage() {
                     const result = await api<{
                       clientId: string;
                       reused?: boolean;
+                      redirectUri?: string;
+                      publicUrl?: string;
                     }>("/api/auth/provision-oidc", {
                       method: "POST",
                       json: {
@@ -1023,14 +1025,16 @@ export function OnboardingPage() {
                         groupName: group?.name,
                         clientId: authOidcClientId || undefined,
                         rotateClientSecret: true,
+                        // Callback must match the URL the browser used to open us.
+                        publicUrl: window.location.origin,
                       },
                     });
 
                     setAuthOidcClientId(result.clientId);
                     setMessage(
                       result.reused
-                        ? "Linked existing OIDC client. Test login, then enable auth."
-                        : "OIDC client created. Test login, then enable auth.",
+                        ? `Linked existing OIDC client (callback ${result.redirectUri ?? "added"}). Test login, then enable auth.`
+                        : `OIDC client created (callback ${result.redirectUri ?? "set"}). Test login, then enable auth.`,
                     );
                   } catch (e) {
                     setError(e instanceof Error ? e.message : String(e));

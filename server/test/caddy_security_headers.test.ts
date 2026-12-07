@@ -63,6 +63,7 @@ describe("normalizeRootRedirect", () => {
     expect(() => normalizeRootRedirect("https://evil.example")).toThrow(
       /relative path/i,
     );
+
     expect(() => normalizeRootRedirect("//evil.example")).toThrow(
       /relative path/i,
     );
@@ -123,16 +124,17 @@ describe("buildForwardAuthHandlers", () => {
     expect(config.identity_providers[0].params.user_info_fields).toContain(
       "preferred_username",
     );
+
     expect(config.authentication_portals[0].ui.auto_redirect_url).toBe(
       "/admin",
     );
+
     expect(
       config.authentication_portals[0].trusted_login_redirect_uri_configs
         .length,
     ).toBeGreaterThan(0);
-    expect(
-      config.authorization_policies[0].header_injection_configs,
-    ).toEqual(
+
+    expect(config.authorization_policies[0].header_injection_configs).toEqual(
       expect.arrayContaining([
         {
           header: "X-authentik-username",

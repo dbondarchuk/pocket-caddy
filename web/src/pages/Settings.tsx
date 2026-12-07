@@ -127,9 +127,11 @@ export function SettingsPage() {
           ) : null}
 
           {!settings.pocketCaddyDomain ? (
-            <Alert tone="danger">
-              Set the public domain for Pocket-Caddy — OIDC redirect URIs need
-              it.
+            <Alert>
+              Public domain is empty — linking OIDC will use the URL you are
+              browsing right now (
+              {typeof window !== "undefined" ? window.location.origin : "…"})
+              and save it.
             </Alert>
           ) : null}
 
@@ -185,6 +187,8 @@ export function SettingsPage() {
                       rotateClientSecret:
                         !oidcClientId ||
                         oidcClientId !== (settings.oidcClientId || ""),
+                      // Callback / launch URL from the URL the user opened.
+                      publicUrl: window.location.origin,
                     },
                   });
 

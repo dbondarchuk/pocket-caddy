@@ -34,6 +34,7 @@ describe("dns providers", () => {
       name: "cloudflare",
       api_token: "tok",
     });
+
     expect(
       pb?.buildProviderConfig({
         api_key: "key",

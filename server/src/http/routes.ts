@@ -25,6 +25,7 @@ import {
 } from "../caddy/config.js";
 import { backupDatabase, listBackups } from "../db/backup.js";
 import { getProvider } from "../dns/providers.js";
+import { oidcCallbackUrl, resolvePublicBaseUrl } from "./publicUrl.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/health", async () => ({
@@ -605,6 +606,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         clientId: z.string().optional(),
         /** Mint a new secret even when reusing the current client (default true). */
         rotateClientSecret: z.boolean().optional().default(true),
+        /**
+         * Public URL the user used to open Pocket-Caddy (window.location.origin).
+         * Callback / launch URL must match this, not an internal listen address.
+         */
+        publicUrl: z.string().optional(),
       })
       .parse(req.body ?? {});
 
@@ -614,12 +620,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       return reply.code(400).send({ error: "Pocket ID not configured" });
     }
 
-    if (!settings.pocketCaddyDomain) {
-      return reply.code(400).send({ error: "POCKET_CADDY_DOMAIN is required" });
+    let launchURL: string;
+    try {
+      launchURL = resolvePublicBaseUrl(req, {
+        preferred: body.publicUrl,
+        fallback: settings.pocketCaddyDomain,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
-    const launchURL = settings.pocketCaddyDomain.replace(/\/+$/, "");
-    const redirectUri = `${launchURL}/api/auth/callback`;
+    const redirectUri = oidcCallbackUrl(launchURL);
     const requestedId = body.clientId?.trim() || "";
     let clientId = requestedId;
     let secret: string | undefined;
@@ -663,14 +676,17 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       oidcClientId: clientId,
       authGroup,
       authVerified: false,
+      // Persist the URL the user actually used so login/callback stay in sync.
+      pocketCaddyDomain: launchURL,
     });
 
     ctx.audit.record("auth.oidc_provisioned", {
       clientId,
       reused,
+      launchURL,
     });
 
-    return { clientId, redirectUri, reused };
+    return { clientId, redirectUri, reused, publicUrl: launchURL };
   });
 
   app.get("/api/auth/login", async (req, reply) => {
@@ -680,7 +696,18 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       return reply.code(400).send({ error: "OIDC is not configured" });
     }
 
-    const redirectUri = `${settings.pocketCaddyDomain.replace(/\/+$/, "")}/api/auth/callback`;
+    let publicBase: string;
+    try {
+      publicBase = resolvePublicBaseUrl(req, {
+        fallback: settings.pocketCaddyDomain,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    const redirectUri = oidcCallbackUrl(publicBase);
     const start = await startOidcLogin({
       issuerUrl: settings.pocketIdUrl,
       clientId: settings.oidcClientId,
@@ -696,7 +723,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         path: "/",
         httpOnly: true,
         sameSite: "lax",
-        secure: settings.pocketCaddyDomain.startsWith("https"),
+        secure: publicBase.startsWith("https"),
         maxAge: 600,
       },
     );
@@ -711,8 +738,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       return reply.code(400).send("OIDC is not configured");
     }
 
-    const redirectUri = `${settings.pocketCaddyDomain.replace(/\/+$/, "")}/api/auth/callback`;
-    const url = new URL(req.url, settings.pocketCaddyDomain);
+    let publicBase: string;
+    try {
+      publicBase = resolvePublicBaseUrl(req, {
+        fallback: settings.pocketCaddyDomain,
+      });
+    } catch (err) {
+      return reply
+        .code(400)
+        .send(err instanceof Error ? err.message : String(err));
+    }
+
+    const redirectUri = oidcCallbackUrl(publicBase);
+    const url = new URL(req.url, publicBase);
     try {
       const user = await finishOidcLogin(
         {
@@ -737,7 +775,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         path: "/",
         httpOnly: true,
         sameSite: "lax",
-        secure: settings.pocketCaddyDomain.startsWith("https"),
+        secure: publicBase.startsWith("https"),
         maxAge: 60 * 60 * 12,
       });
 
