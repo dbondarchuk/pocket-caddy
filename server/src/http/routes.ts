@@ -1,0 +1,1613 @@
+import type { FastifyInstance } from "fastify";
+import fs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import type { AppContext } from "../app/context.js";
+import {
+  createCaddyFromSettings,
+  createPocketIdFromSettings,
+} from "../app/context.js";
+import { finishOidcLogin, startOidcLogin } from "../auth/oidc.js";
+import { buildAcmeIssuer } from "../caddy/acme.js";
+import { generateCaddyBootstrap } from "../caddy/bootstrap.js";
+import {
+  inspectConfiguredHosts,
+  readTlsAutomation,
+} from "../caddy/certificates.js";
+import { CaddyClient, validateClientCertPem } from "../caddy/client.js";
+import {
+  countSites,
+  ensureHttpServer,
+  listSiteSummaries,
+  normalizeDial,
+  summarizeConfigDiff,
+  upsertHostRoute,
+} from "../caddy/config.js";
+import { backupDatabase, listBackups } from "../db/backup.js";
+import { getProvider } from "../dns/providers.js";
+
+export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
+  app.get("/api/health", async () => ({
+    status: "ok",
+    dev: ctx.env.NODE_ENV === "development",
+  }));
+
+  app.get("/api/ready", async (_req, reply) => {
+    try {
+      ctx.settings.getAll();
+      return { status: "ready" };
+    } catch (err) {
+      return reply.code(503).send({
+        status: "not_ready",
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.get("/api/settings", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    return ctx.settings.publicView();
+  });
+
+  app.patch("/api/settings", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        caddyAdminUrl: z.string().optional(),
+        pocketIdUrl: z.string().optional(),
+        pocketCaddyDomain: z.string().optional(),
+        acmeEmail: z.string().email().or(z.literal("")).optional(),
+        authEnabled: z.boolean().optional(),
+        authGroup: z.string().optional(),
+        caddyClientCert: z.string().optional(),
+        caddyClientKey: z.string().optional(),
+        caddyCaCert: z.string().optional(),
+        pocketIdApiKey: z.string().optional(),
+        /** When true (default if acmeEmail changed), push email into live Caddy ACME issuers */
+        applyAcmeEmail: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    const previousAcmeEmail = ctx.settings.getAll().acmeEmail;
+    const patch: Parameters<typeof ctx.settings.patch>[0] = {};
+    if (body.caddyAdminUrl !== undefined)
+      patch.caddyAdminUrl = body.caddyAdminUrl;
+
+    if (body.pocketIdUrl !== undefined) patch.pocketIdUrl = body.pocketIdUrl;
+    if (body.pocketCaddyDomain !== undefined)
+      patch.pocketCaddyDomain = body.pocketCaddyDomain;
+
+    if (body.acmeEmail !== undefined) patch.acmeEmail = body.acmeEmail.trim();
+    if (body.authEnabled !== undefined) patch.authEnabled = body.authEnabled;
+    if (body.authGroup !== undefined) patch.authGroup = body.authGroup;
+
+    if (Object.keys(patch).length) ctx.settings.patch(patch);
+
+    if (body.caddyClientCert)
+      ctx.settings.setSecret("caddy_client_cert", body.caddyClientCert);
+
+    if (body.caddyClientKey)
+      ctx.settings.setSecret("caddy_client_key", body.caddyClientKey);
+
+    if (body.caddyCaCert)
+      ctx.settings.setSecret("caddy_ca_cert", body.caddyCaCert);
+
+    if (body.pocketIdApiKey)
+      ctx.settings.setSecret("pocket_id_api_key", body.pocketIdApiKey);
+
+    const nextAcmeEmail = ctx.settings.getAll().acmeEmail;
+    const shouldApplyAcme =
+      body.applyAcmeEmail !== false &&
+      body.acmeEmail !== undefined &&
+      nextAcmeEmail !== previousAcmeEmail;
+
+    let acmeEmailApplied = false;
+    if (shouldApplyAcme) {
+      const caddy = createCaddyFromSettings(ctx.settings);
+      if (caddy) {
+        try {
+          const { setAcmeEmailInConfig } = await import("../caddy/config.js");
+          const before = await caddy.getConfig();
+          const { config, changed } = setAcmeEmailInConfig(
+            before as Record<string, unknown>,
+            nextAcmeEmail,
+          );
+
+          if (changed) {
+            await caddy.loadConfig(config);
+            acmeEmailApplied = true;
+          }
+        } finally {
+          caddy.close();
+        }
+      }
+    }
+
+    ctx.audit.record(
+      "settings.update",
+      {
+        keys: Object.keys(body).filter((k) => !/key|cert|secret/i.test(k)),
+        acmeEmailApplied,
+      },
+      req.sessionUser?.email ?? undefined,
+    );
+
+    return { ...ctx.settings.publicView(), acmeEmailApplied };
+  });
+
+  // --- Onboarding ---
+  app.get("/api/onboarding", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    return ctx.onboarding.get();
+  });
+
+  app.patch("/api/onboarding", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        step: z
+          .enum(["welcome", "caddy", "pocketid", "auth", "complete"])
+          .optional(),
+        status: z.enum(["in_progress", "completed"]).optional(),
+        data: z.record(z.unknown()).optional(),
+      })
+      .parse(req.body);
+
+    const state = ctx.onboarding.update(body);
+    if (body.status === "completed" || body.step === "complete") {
+      ctx.settings.patch({ onboardingComplete: true });
+    }
+
+    return state;
+  });
+
+  // --- Caddy ---
+  app.post("/api/caddy/test", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        adminUrl: z.string().url().optional(),
+        clientCert: z.string().optional(),
+        clientKey: z.string().optional(),
+        caCert: z.string().optional(),
+        save: z.boolean().optional(),
+      })
+      .parse(req.body ?? {});
+
+    const adminUrl = body.adminUrl || ctx.settings.getAll().caddyAdminUrl;
+
+    const clientCert =
+      body.clientCert || ctx.settings.getSecret("caddy_client_cert") || "";
+
+    const clientKey =
+      body.clientKey || ctx.settings.getSecret("caddy_client_key") || "";
+
+    // Explicit caCert (including "") overrides stored value so a wrong bootstrap CA can be cleared.
+    const caCert =
+      body.caCert !== undefined
+        ? body.caCert.trim() || undefined
+        : ctx.settings.getSecret("caddy_ca_cert") || undefined;
+
+    if (!adminUrl || !clientCert || !clientKey) {
+      return reply
+        .code(400)
+        .send({ error: "adminUrl, clientCert, and clientKey are required" });
+    }
+
+    const certCheck = validateClientCertPem(clientCert);
+    if (!certCheck.ok) {
+      return reply
+        .code(400)
+        .send({ error: `Invalid client cert: ${certCheck.error}` });
+    }
+
+    const client = new CaddyClient({
+      adminUrl,
+      clientCertPem: clientCert,
+      clientKeyPem: clientKey,
+      caCertPem: caCert,
+    });
+
+    try {
+      const diag = await client.diagnose();
+      if (diag.ok && body.save) {
+        ctx.settings.patch({ caddyAdminUrl: adminUrl });
+        if (body.clientCert)
+          ctx.settings.setSecret("caddy_client_cert", clientCert);
+
+        if (body.clientKey)
+          ctx.settings.setSecret("caddy_client_key", clientKey);
+
+        if (body.caCert !== undefined) {
+          if (caCert) ctx.settings.setSecret("caddy_ca_cert", caCert);
+          else ctx.settings.deleteSecret("caddy_ca_cert");
+        }
+
+        ctx.audit.record("caddy.connected", {
+          version: diag.version,
+          hasCaddySecurity: diag.hasCaddySecurity,
+        });
+      }
+
+      return diag;
+    } finally {
+      client.close();
+    }
+  });
+
+  app.post("/api/caddy/bootstrap", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        adminIdentity: z.string().min(1),
+        remoteListen: z.string().optional(),
+        identityMode: z.enum(["internal", "acme"]).optional(),
+        acmeEmail: z.string().email().optional(),
+        saveClientCreds: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    const acmeEmail =
+      body.acmeEmail?.trim() || ctx.settings.getAll().acmeEmail || undefined;
+
+    if (body.identityMode === "acme" && !acmeEmail) {
+      return reply.code(400).send({
+        error: "ACME email is required when identity mode is Public ACME",
+      });
+    }
+
+    const result = generateCaddyBootstrap({
+      adminIdentity: body.adminIdentity,
+      remoteListen: body.remoteListen,
+      identityMode: body.identityMode,
+      acmeEmail,
+    });
+
+    if (body.saveClientCreds !== false) {
+      ctx.settings.setSecret("caddy_client_cert", result.clientCertPem);
+      ctx.settings.setSecret("caddy_client_key", result.clientKeyPem);
+      // Clear any previous server CA — the bootstrap CA signs the *client*
+      // cert and must not be used as the trust store for Caddy's server cert.
+      ctx.settings.deleteSecret("caddy_ca_cert");
+      const port = (body.remoteListen ?? ":2021").replace(/^:/, "");
+      const settingsPatch: Parameters<typeof ctx.settings.patch>[0] = {
+        caddyAdminUrl:
+          result.adminUrl || `https://${body.adminIdentity}:${port}`,
+      };
+
+      if (acmeEmail) settingsPatch.acmeEmail = acmeEmail;
+      ctx.settings.patch(settingsPatch);
+    } else if (acmeEmail) {
+      ctx.settings.patch({ acmeEmail });
+    }
+
+    ctx.onboarding.update({
+      step: "caddy",
+      data: {
+        caddyTab: "bootstrap",
+        adminIdentity: body.adminIdentity,
+        identityMode: body.identityMode ?? "internal",
+        acmeEmail: acmeEmail ?? "",
+        bootstrap: {
+          generated: true,
+          adminUrl: result.adminUrl,
+          caddyJson: result.caddyJson,
+          steps: result.steps,
+          instructions: result.instructions,
+          identityMode: body.identityMode ?? "internal",
+          adminIdentity: body.adminIdentity,
+          acmeEmail: acmeEmail ?? "",
+        },
+      },
+    });
+
+    ctx.audit.record("caddy.bootstrap_generated", {
+      adminIdentity: body.adminIdentity,
+    });
+
+    return {
+      clientCertPem: result.clientCertPem,
+      clientKeyPem: result.clientKeyPem,
+      caCertPem: result.caCertPem,
+      clientPublicKeyDerBase64: result.clientPublicKeyDerBase64,
+      caddyJson: result.caddyJson,
+      instructions: result.instructions,
+      steps: result.steps,
+      adminUrl: result.adminUrl,
+      credentialsSaved: body.saveClientCreds !== false,
+    };
+  });
+
+  app.get("/api/caddy/setup-state", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const settings = ctx.settings.getAll();
+    const onboarding = ctx.onboarding.get();
+    return {
+      caddyAdminUrl: settings.caddyAdminUrl,
+      hasClientCert: ctx.settings.hasSecret("caddy_client_cert"),
+      hasClientKey: ctx.settings.hasSecret("caddy_client_key"),
+      hasCaCert: ctx.settings.hasSecret("caddy_ca_cert"),
+      onboardingData: onboarding.data,
+      step: onboarding.step,
+    };
+  });
+
+  app.get("/api/caddy/config", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const client = createCaddyFromSettings(ctx.settings);
+    if (!client) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      return await client.getConfig();
+    } finally {
+      client.close();
+    }
+  });
+
+  app.get("/api/caddy/status", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const client = createCaddyFromSettings(ctx.settings);
+    if (!client) {
+      return { connected: false };
+    }
+
+    try {
+      const diag = await client.diagnose();
+      return { connected: diag.ok, ...diag };
+    } finally {
+      client.close();
+    }
+  });
+
+  // --- Pocket ID ---
+  app.post("/api/pocketid/test", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        url: z.string().url().optional(),
+        apiKey: z.string().optional(),
+        save: z.boolean().optional(),
+      })
+      .parse(req.body ?? {});
+
+    const url = body.url || ctx.settings.getAll().pocketIdUrl;
+    const apiKey =
+      body.apiKey || ctx.settings.getSecret("pocket_id_api_key") || "";
+
+    if (!url || !apiKey) {
+      return reply.code(400).send({ error: "url and apiKey are required" });
+    }
+
+    const { PocketIdClient } = await import("../pocketid/client.js");
+    const client = new PocketIdClient(url, apiKey);
+    const result = await client.validate();
+    let groups: unknown[] = [];
+    if (result.ok) {
+      groups = await client.listGroups();
+      if (body.save) {
+        ctx.settings.patch({ pocketIdUrl: url });
+        ctx.settings.setSecret("pocket_id_api_key", apiKey);
+        ctx.audit.record("pocketid.connected", {});
+      }
+    }
+
+    return { ...result, groups };
+  });
+
+  app.get("/api/pocketid/groups", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const client = createPocketIdFromSettings(ctx.settings);
+    if (!client)
+      return reply.code(400).send({ error: "Pocket ID not configured" });
+
+    return client.listGroups();
+  });
+
+  app.get("/api/pocketid/oidc-clients", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const client = createPocketIdFromSettings(ctx.settings);
+    if (!client)
+      return reply.code(400).send({ error: "Pocket ID not configured" });
+
+    try {
+      const list = await client.listOidcClients();
+      return list
+        .filter((c) => !c.disabled)
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          isPublic: Boolean(c.isPublic),
+          callbackURLs: c.callbackURLs ?? [],
+          hasLogo: Boolean(c.hasLogo),
+          hasDarkLogo: Boolean(c.hasDarkLogo),
+          logoUrl: c.hasLogo ? client.clientLogoUrl(c.id, true) : null,
+        }));
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.get("/api/pocketid/logo-presets", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const client = createPocketIdFromSettings(ctx.settings);
+    if (!client)
+      return reply.code(400).send({ error: "Pocket ID not configured" });
+
+    const q = z
+      .object({ search: z.string().optional() })
+      .parse(req.query ?? {});
+
+    try {
+      return await client.searchLogoPresets(q.search ?? "");
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.post("/api/pocketid/provision-proxy", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        publicHostname: z.string().min(1),
+        upstream: z.string().min(1),
+        dnsProviderId: z.string().optional(),
+        dnsValues: z.record(z.string()).optional(),
+        wildcard: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      let config = await caddy.getConfig();
+      config = ensureHttpServer(config);
+      const siteId = `pocketid_proxy`;
+      config = upsertHostRoute(config, {
+        id: siteId,
+        hostname: body.publicHostname,
+        upstream: body.upstream,
+        handlers: [
+          {
+            handler: "reverse_proxy",
+            upstreams: [{ dial: normalizeDial(body.upstream) }],
+          },
+        ],
+      });
+
+      if (body.dnsProviderId && body.dnsValues) {
+        const provider = getProvider(body.dnsProviderId);
+        if (!provider) {
+          return reply.code(400).send({ error: "Unknown DNS provider" });
+        }
+
+        const subjects = body.wildcard
+          ? [
+              body.publicHostname,
+              `*.${body.publicHostname.replace(/^\*\./, "")}`,
+            ]
+          : [body.publicHostname];
+
+        // Prefer apex + optional wildcard based on hostname
+        const hostSubjects = body.wildcard
+          ? [
+              body.publicHostname,
+              `*.${body.publicHostname.split(".").slice(-2).join(".")}`,
+            ]
+          : [body.publicHostname];
+
+        const acmeEmail = ctx.settings.getAll().acmeEmail?.trim();
+        const tlsPolicy = {
+          subjects: hostSubjects.length ? hostSubjects : subjects,
+          issuers: [
+            buildAcmeIssuer({
+              email: acmeEmail,
+              dnsProvider: provider.buildProviderConfig(
+                body.dnsValues,
+              ) as Record<string, unknown>,
+            }),
+          ],
+        };
+
+        if (!config.apps || typeof config.apps !== "object") config.apps = {};
+        const apps = config.apps as Record<string, unknown>;
+        const tls = (apps.tls ?? {}) as {
+          automation?: { policies?: unknown[] };
+        };
+
+        const policies = [...(tls.automation?.policies ?? []), tlsPolicy];
+        apps.tls = {
+          ...tls,
+          automation: { ...(tls.automation ?? {}), policies },
+        };
+      }
+
+      await caddy.loadConfig(config);
+      ctx.settings.patch({
+        pocketIdUrl:
+          ctx.settings.getAll().pocketIdUrl ||
+          `http://${normalizeDial(body.upstream)}`,
+      });
+
+      ctx.audit.record("pocketid.proxy_provisioned", {
+        hostname: body.publicHostname,
+      });
+
+      return { ok: true, hostname: body.publicHostname };
+    } finally {
+      caddy.close();
+    }
+  });
+
+  // --- Auth / OIDC for Pocket-Caddy itself ---
+  app.post("/api/auth/provision-oidc", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        groupId: z.string().optional(),
+        groupName: z.string().optional(),
+        /** Reuse an existing Pocket ID OIDC client instead of creating another. */
+        clientId: z.string().optional(),
+        /** Mint a new secret even when reusing the current client (default true). */
+        rotateClientSecret: z.boolean().optional().default(true),
+      })
+      .parse(req.body ?? {});
+
+    const settings = ctx.settings.getAll();
+    const pocket = createPocketIdFromSettings(ctx.settings);
+    if (!pocket) {
+      return reply.code(400).send({ error: "Pocket ID not configured" });
+    }
+
+    if (!settings.pocketCaddyDomain) {
+      return reply.code(400).send({ error: "POCKET_CADDY_DOMAIN is required" });
+    }
+
+    const launchURL = settings.pocketCaddyDomain.replace(/\/+$/, "");
+    const redirectUri = `${launchURL}/api/auth/callback`;
+    const requestedId = body.clientId?.trim() || "";
+    let clientId = requestedId;
+    let secret: string | undefined;
+    let reused = false;
+
+    if (clientId) {
+      reused = true;
+      await pocket.ensureCallbackUrl(clientId, redirectUri, launchURL);
+      if (body.rotateClientSecret) {
+        secret = (await pocket.createClientSecret(clientId)).secret;
+      } else {
+        secret = ctx.settings.getSecret("oidc_client_secret") || undefined;
+        if (!secret || clientId !== settings.oidcClientId) {
+          secret = (await pocket.createClientSecret(clientId)).secret;
+        }
+      }
+    } else {
+      const created = await pocket.createOidcClient({
+        name: "Pocket-Caddy",
+        callbackURLs: [redirectUri],
+        launchURL,
+        skipConsent: true,
+      });
+
+      clientId = created.id;
+      secret =
+        created.createdSecret?.secret ||
+        (await pocket.createClientSecret(created.id)).secret;
+    }
+
+    if (body.groupId) {
+      await pocket.updateAllowedGroups(clientId, [body.groupId]);
+    }
+
+    ctx.settings.setSecret("oidc_client_secret", secret);
+    // Prefer group name — OIDC "groups" claims are names, not ids.
+    const authGroup =
+      body.groupName?.trim() || body.groupId?.trim() || settings.authGroup;
+
+    ctx.settings.patch({
+      oidcClientId: clientId,
+      authGroup,
+      authVerified: false,
+    });
+
+    ctx.audit.record("auth.oidc_provisioned", {
+      clientId,
+      reused,
+    });
+
+    return { clientId, redirectUri, reused };
+  });
+
+  app.get("/api/auth/login", async (req, reply) => {
+    const settings = ctx.settings.getAll();
+    const secret = ctx.settings.getSecret("oidc_client_secret");
+    if (!settings.oidcClientId || !secret || !settings.pocketIdUrl) {
+      return reply.code(400).send({ error: "OIDC is not configured" });
+    }
+
+    const redirectUri = `${settings.pocketCaddyDomain.replace(/\/+$/, "")}/api/auth/callback`;
+    const start = await startOidcLogin({
+      issuerUrl: settings.pocketIdUrl,
+      clientId: settings.oidcClientId,
+      clientSecret: secret,
+      redirectUri,
+    });
+
+    // stash verifier in cookie
+    reply.setCookie(
+      "pc_oidc",
+      `${start.state}:${start.codeVerifier}:${start.nonce}`,
+      {
+        path: "/",
+        httpOnly: true,
+        sameSite: "lax",
+        secure: settings.pocketCaddyDomain.startsWith("https"),
+        maxAge: 600,
+      },
+    );
+
+    return reply.redirect(start.authorizationUrl);
+  });
+
+  app.get("/api/auth/callback", async (req, reply) => {
+    const settings = ctx.settings.getAll();
+    const secret = ctx.settings.getSecret("oidc_client_secret");
+    if (!settings.oidcClientId || !secret || !settings.pocketIdUrl) {
+      return reply.code(400).send("OIDC is not configured");
+    }
+
+    const redirectUri = `${settings.pocketCaddyDomain.replace(/\/+$/, "")}/api/auth/callback`;
+    const url = new URL(req.url, settings.pocketCaddyDomain);
+    try {
+      const user = await finishOidcLogin(
+        {
+          issuerUrl: settings.pocketIdUrl,
+          clientId: settings.oidcClientId,
+          clientSecret: secret,
+          redirectUri,
+        },
+        url,
+      );
+
+      const session = ctx.sessions.create({
+        userSub: user.sub,
+        email: user.email,
+        name: user.name,
+        groups: user.groups,
+      });
+
+      ctx.settings.patch({ authVerified: true });
+      reply.clearCookie("pc_oidc", { path: "/" });
+      reply.setCookie("pc_session", session.id, {
+        path: "/",
+        httpOnly: true,
+        sameSite: "lax",
+        secure: settings.pocketCaddyDomain.startsWith("https"),
+        maxAge: 60 * 60 * 12,
+      });
+
+      ctx.audit.record("auth.login", { sub: user.sub }, user.email);
+      return reply.redirect("/");
+    } catch (err) {
+      ctx.audit.record("auth.login_failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+
+      return reply
+        .code(401)
+        .send(err instanceof Error ? err.message : "OIDC login failed");
+    }
+  });
+
+  app.get("/api/auth/me", async (req) => {
+    const settings = ctx.settings.getAll();
+    return {
+      authEnabled: settings.authEnabled,
+      authVerified: settings.authVerified,
+      user: req.sessionUser
+        ? {
+            sub: req.sessionUser.userSub,
+            email: req.sessionUser.email,
+            name: req.sessionUser.name,
+            groups: req.sessionUser.groups,
+            csrfToken: req.sessionUser.csrfToken,
+          }
+        : null,
+    };
+  });
+
+  app.post("/api/auth/logout", async (req, reply) => {
+    if (req.sessionUser) {
+      ctx.sessions.destroy(req.sessionUser.id);
+      ctx.audit.record("auth.logout", {}, req.sessionUser.email ?? undefined);
+    }
+
+    reply.clearCookie("pc_session", { path: "/" });
+    return { ok: true };
+  });
+
+  app.post("/api/auth/enable", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const settings = ctx.settings.getAll();
+    if (!settings.authVerified || !settings.oidcClientId) {
+      return reply
+        .code(400)
+        .send({ error: "Verify OIDC login before enabling authentication" });
+    }
+
+    ctx.settings.patch({ authEnabled: true });
+    ctx.audit.record("auth.enabled", {});
+    return ctx.settings.publicView();
+  });
+
+  app.post("/api/auth/disable", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    ctx.settings.patch({ authEnabled: false });
+    ctx.audit.record("auth.disabled", {}, req.sessionUser?.email ?? undefined);
+
+    return ctx.settings.publicView();
+  });
+
+  // --- Dashboard / sites ---
+  app.get("/api/dashboard", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    const audit = ctx.audit.list(20);
+    if (!caddy) {
+      return {
+        caddy: { connected: false },
+        sites: 0,
+        audit,
+      };
+    }
+
+    try {
+      const diag = await caddy.diagnose();
+      const config = diag.ok ? await caddy.getConfig() : null;
+      return {
+        caddy: { connected: diag.ok, ...diag },
+        sites: config ? countSites(config) : 0,
+        siteList: config ? listSiteSummaries(config) : [],
+        audit,
+      };
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.get("/api/sites", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      return await ctx.sites.listCombined(caddy);
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.post(
+    "/api/sites/import/npm",
+    { bodyLimit: 32 * 1024 * 1024 },
+    async (req, reply) => {
+      await app.requireSession(req, reply);
+      if (reply.sent) return;
+
+      app.requireCsrf(req, reply);
+      if (reply.sent) return;
+
+      const body = z
+        .object({
+          sqliteBase64: z.string().min(1),
+          dryRun: z.boolean().optional().default(false),
+          skipExisting: z.boolean().optional().default(true),
+          /** Map Authentik NPM advanced_config hosts to forward_auth */
+          mapAuthentikToForwardAuth: z.boolean().optional().default(false),
+          /** Find/create Pocket ID OIDC for those forward_auth hosts */
+          autoProvisionForwardAuthOidc: z.boolean().optional().default(false),
+          /** When set, only import these hostnames from the preview set */
+          hostnames: z.array(z.string()).optional(),
+        })
+        .parse(req.body);
+
+      let buf: Buffer;
+      try {
+        buf = Buffer.from(body.sqliteBase64, "base64");
+      } catch {
+        return reply.code(400).send({ error: "Invalid base64 SQLite payload" });
+      }
+
+      if (buf.length < 100) {
+        return reply
+          .code(400)
+          .send({ error: "File too small to be a SQLite database" });
+      }
+
+      // SQLite magic header
+      if (buf.subarray(0, 16).toString("utf8") !== "SQLite format 3\0") {
+        return reply.code(400).send({
+          error: "File is not a SQLite database (expected NPM database.sqlite)",
+        });
+      }
+
+      let preview;
+      try {
+        const { parseNpmSqliteBuffer } = await import("../import/npm.js");
+        preview = parseNpmSqliteBuffer(buf);
+      } catch (err) {
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+
+      const selected = body.hostnames?.length
+        ? new Set(body.hostnames.map((h) => h.trim().toLowerCase()))
+        : null;
+
+      const sites = selected
+        ? preview.sites.filter((s) => selected.has(s.hostname.toLowerCase()))
+        : preview.sites;
+
+      if (body.dryRun) {
+        const existing = new Set(
+          ctx.sites.listMeta().map((m) => m.hostname.trim().toLowerCase()),
+        );
+
+        return {
+          dryRun: true,
+          summary: preview.summary,
+          warnings: preview.warnings,
+          sites: sites.map((s) => ({
+            ...s,
+            alreadyExists: existing.has(s.hostname.toLowerCase()),
+          })),
+        };
+      }
+
+      const caddy = createCaddyFromSettings(ctx.settings);
+      if (!caddy)
+        return reply.code(400).send({ error: "Caddy not configured" });
+
+      if (body.autoProvisionForwardAuthOidc) {
+        const diag = await caddy.diagnose();
+        if (diag.ok && diag.hasCaddySecurity === false) {
+          caddy.close();
+          return reply.code(400).send({
+            error:
+              "caddy-security module not detected. Build Caddy with github.com/greenpau/caddy-security before auto-provisioning forward auth.",
+          });
+        }
+      }
+
+      try {
+        const pocket = createPocketIdFromSettings(ctx.settings);
+        const result = await ctx.sites.importPlainSites({
+          caddy,
+          inputs: sites,
+          skipExisting: body.skipExisting,
+          mapAuthentikToForwardAuth: body.mapAuthentikToForwardAuth,
+          autoProvisionForwardAuthOidc: body.autoProvisionForwardAuthOidc,
+          pocketId: pocket,
+          pocketIdIssuer: ctx.settings.getAll().pocketIdUrl,
+          settings: ctx.settings,
+          actor: req.sessionUser?.email ?? undefined,
+        });
+
+        return {
+          dryRun: false,
+          summary: preview.summary,
+          warnings: preview.warnings,
+          ...result,
+        };
+      } catch (err) {
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : String(err),
+        });
+      } finally {
+        caddy.close();
+      }
+    },
+  );
+
+  app.post("/api/sites", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        hostname: z.string().min(1),
+        name: z.string().max(50).optional(),
+        iconUrl: z.string().url().or(z.literal("")).optional(),
+        darkIconUrl: z.string().url().or(z.literal("")).optional(),
+        upstream: z.string().min(1),
+        authMode: z.enum(["none", "app_oidc", "forward_auth"]),
+        protectMode: z.enum(["all", "include", "exclude"]).optional(),
+        pathPatterns: z.array(z.string()).optional(),
+        allowedGroupIds: z.array(z.string()).optional(),
+        bootstrapOidc: z.boolean().optional(),
+        oidcCallbackURLs: z.array(z.string()).optional(),
+        oidcClientName: z.string().optional(),
+        pocketIdClientId: z.string().optional(),
+        rotateClientSecret: z.boolean().optional(),
+        sslEnabled: z.boolean().optional().default(true),
+        enabled: z.boolean().optional().default(true),
+        websockets: z.boolean().optional().default(true),
+        forceSsl: z.boolean().optional().default(true),
+        hsts: z.boolean().optional().default(false),
+        rootRedirect: z.string().optional().default(""),
+        customHeaders: z
+          .array(
+            z.object({
+              name: z.string(),
+              value: z.string(),
+            }),
+          )
+          .optional()
+          .default([]),
+      })
+      .parse(req.body);
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    if (body.authMode === "forward_auth") {
+      const diag = await caddy.diagnose();
+      if (diag.ok && diag.hasCaddySecurity === false) {
+        caddy.close();
+        return reply.code(400).send({
+          error:
+            "caddy-security module not detected. Build Caddy with github.com/greenpau/caddy-security",
+        });
+      }
+    }
+
+    try {
+      const pocket = createPocketIdFromSettings(ctx.settings);
+      const result = await ctx.sites.createSite({
+        caddy,
+        pocketId: pocket,
+        pocketIdIssuer: ctx.settings.getAll().pocketIdUrl,
+        settings: ctx.settings,
+        input: body,
+        actor: req.sessionUser?.email ?? undefined,
+      });
+
+      return result;
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.get("/api/sites/:id", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const { id } = req.params as { id: string };
+    const meta = ctx.sites.getMeta(id);
+    if (!meta) return reply.code(404).send({ error: "Site not found" });
+
+    // Backfill upstream from live Caddy config when older rows lack it
+    if (!meta.upstream) {
+      const caddy = createCaddyFromSettings(ctx.settings);
+      if (caddy) {
+        try {
+          const config = await caddy.getConfig();
+          const dial = extractUpstreamDial(config, meta.id, meta.hostname);
+          if (dial) return { ...meta, upstream: dial };
+        } finally {
+          caddy.close();
+        }
+      }
+    }
+
+    return meta;
+  });
+
+  app.patch("/api/sites/:id", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const { id } = req.params as { id: string };
+    const body = z
+      .object({
+        hostname: z.string().min(1).optional(),
+        name: z.string().max(50).optional(),
+        iconUrl: z.string().url().or(z.literal("")).optional(),
+        darkIconUrl: z.string().url().or(z.literal("")).optional(),
+        upstream: z.string().min(1).optional(),
+        authMode: z.enum(["none", "app_oidc", "forward_auth"]).optional(),
+        protectMode: z.enum(["all", "include", "exclude"]).optional(),
+        pathPatterns: z.array(z.string()).optional(),
+        allowedGroupIds: z.array(z.string()).optional(),
+        bootstrapOidc: z.boolean().optional(),
+        oidcCallbackURLs: z.array(z.string()).optional(),
+        oidcClientName: z.string().optional(),
+        pocketIdClientId: z.string().optional(),
+        rotateClientSecret: z.boolean().optional(),
+        sslEnabled: z.boolean().optional(),
+        enabled: z.boolean().optional(),
+        websockets: z.boolean().optional(),
+        forceSsl: z.boolean().optional(),
+        hsts: z.boolean().optional(),
+        rootRedirect: z.string().optional(),
+        customHeaders: z
+          .array(
+            z.object({
+              name: z.string(),
+              value: z.string(),
+            }),
+          )
+          .optional(),
+      })
+      .parse(req.body ?? {});
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    if (body.authMode === "forward_auth") {
+      const diag = await caddy.diagnose();
+      if (diag.ok && diag.hasCaddySecurity === false) {
+        caddy.close();
+        return reply.code(400).send({
+          error:
+            "caddy-security module not detected. Build Caddy with github.com/greenpau/caddy-security",
+        });
+      }
+    }
+
+    try {
+      const pocket = createPocketIdFromSettings(ctx.settings);
+      return await ctx.sites.updateSite({
+        caddy,
+        siteId: id,
+        input: body,
+        pocketId: pocket,
+        pocketIdIssuer: ctx.settings.getAll().pocketIdUrl,
+        settings: ctx.settings,
+        actor: req.sessionUser?.email ?? undefined,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.delete("/api/sites/:id", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const { id } = req.params as { id: string };
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      await ctx.sites.deleteSite({
+        caddy,
+        siteId: id,
+        actor: req.sessionUser?.email ?? undefined,
+      });
+
+      return { ok: true };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.delete("/api/sites", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+    if (ctx.env.NODE_ENV !== "development") {
+      return reply
+        .code(403)
+        .send({ error: "Delete-all is only available in development" });
+    }
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      return await ctx.sites.deleteAllSites({
+        caddy,
+        actor: req.sessionUser?.email ?? undefined,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.get("/api/snapshots", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    return ctx.sites.listSnapshots();
+  });
+
+  app.post("/api/snapshots/:id/rollback", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const id = Number((req.params as { id: string }).id);
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      await ctx.sites.rollback({
+        caddy,
+        snapshotId: id,
+        actor: req.sessionUser?.email ?? undefined,
+      });
+
+      return { ok: true };
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.post("/api/caddy/config/preview", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const body = z.object({ next: z.unknown() }).parse(req.body);
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      const before = await caddy.getConfig();
+      return summarizeConfigDiff(before, body.next);
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.put("/api/caddy/config", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z.object({ config: z.unknown() }).parse(req.body);
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      const before = await caddy.getConfig();
+      await caddy.loadConfig(body.config);
+      ctx.audit.record("config.apply", {}, req.sessionUser?.email ?? undefined);
+      return summarizeConfigDiff(before, body.config);
+    } finally {
+      caddy.close();
+    }
+  });
+
+  // --- TLS / DNS ---
+  app.get("/api/dns/providers", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    let modules: string[] = [];
+    if (caddy) {
+      try {
+        const diag = await caddy.diagnose();
+        modules = diag.modules ?? [];
+      } finally {
+        caddy.close();
+      }
+    }
+
+    return ctx.dns.listWithStatus(modules).map((p) => ({
+      ...p,
+      fields: p.fields.map((f) => ({
+        key: f.key,
+        label: f.label,
+        secret: Boolean(f.secret),
+        required: Boolean(f.required),
+        placeholder: f.placeholder,
+      })),
+    }));
+  });
+
+  app.put("/api/dns/providers/:id", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const { id } = req.params as { id: string };
+    const body = z
+      .object({
+        values: z.record(z.string()),
+        /** Defaults to true — Save always pushes into Caddy. */
+        applyToCaddy: z.boolean().optional().default(true),
+      })
+      .parse(req.body ?? {});
+
+    try {
+      ctx.dns.save(id, body.values);
+      let applied = false;
+      if (body.applyToCaddy) {
+        const caddy = createCaddyFromSettings(ctx.settings);
+        if (!caddy) {
+          return reply
+            .code(400)
+            .send({ error: "Saved locally, but Caddy is not configured" });
+        }
+
+        try {
+          await ctx.dns.applyToCaddy(caddy, id, {
+            acmeEmail: ctx.settings.getAll().acmeEmail,
+          });
+
+          applied = true;
+        } finally {
+          caddy.close();
+        }
+      }
+
+      ctx.audit.record(
+        "dns.provider.save",
+        { id, applied },
+        req.sessionUser?.email ?? undefined,
+      );
+
+      return { ok: true, applied };
+    } catch (err) {
+      return reply
+        .code(400)
+        .send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/api/dns/providers/:id/apply", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const { id } = req.params as { id: string };
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      await ctx.dns.applyToCaddy(caddy, id, {
+        acmeEmail: ctx.settings.getAll().acmeEmail,
+      });
+
+      ctx.audit.record(
+        "dns.provider.apply",
+        { id },
+        req.sessionUser?.email ?? undefined,
+      );
+
+      return { ok: true };
+    } catch (err) {
+      return reply
+        .code(400)
+        .send({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.delete("/api/dns/providers/:id", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const { id } = req.params as { id: string };
+    ctx.dns.delete(id);
+    ctx.audit.record(
+      "dns.provider.delete",
+      { id },
+      req.sessionUser?.email ?? undefined,
+    );
+
+    return { ok: true };
+  });
+
+  // --- Pending / unapplied changes ---
+  app.get("/api/pending", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const items = ctx.dns.listUnapplied();
+    return { count: items.length, items };
+  });
+
+  app.post("/api/pending/apply", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      const result = await ctx.dns.applyPending(caddy, {
+        acmeEmail: ctx.settings.getAll().acmeEmail,
+      });
+
+      ctx.audit.record(
+        "pending.apply",
+        result,
+        req.sessionUser?.email ?? undefined,
+      );
+
+      return { ok: true, ...result };
+    } catch (err) {
+      return reply
+        .code(400)
+        .send({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      caddy.close();
+    }
+  });
+
+  app.post("/api/pending/discard", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const result = ctx.dns.discardUnapplied();
+    ctx.audit.record(
+      "pending.discard",
+      result,
+      req.sessionUser?.email ?? undefined,
+    );
+
+    return { ok: true, ...result };
+  });
+
+  app.get("/api/certs", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    try {
+      const automation = await readTlsAutomation(caddy);
+      const config = await caddy.getConfig();
+      const hosts = listSiteSummaries(config).flatMap((s) => s.hosts);
+      const served = await inspectConfiguredHosts(
+        [...new Set(hosts)].slice(0, 20),
+      );
+
+      return {
+        note: "Served certificates are discovered via TLS handshake. This is not a complete inventory of Caddy internal storage.",
+        automation,
+        served,
+      };
+    } finally {
+      caddy.close();
+    }
+  });
+
+  // --- Audit / backup ---
+  app.get("/api/audit", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    return ctx.audit.list(100);
+  });
+
+  app.post("/api/backup", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    // Access sqlite via settings db is awkward — use data dir listing after backup from index.
+    // We'll accept APP_DATA_DIR path and use better-sqlite3 backup through a new connection.
+    const Database = (await import("better-sqlite3")).default;
+    const dbPath = path.join(ctx.env.APP_DATA_DIR, "pocket-caddy.db");
+    const sqlite = new Database(dbPath);
+    try {
+      const result = backupDatabase(sqlite, ctx.env.APP_DATA_DIR);
+      ctx.audit.record("db.backup", { size: result.size });
+      return { ok: true, file: path.basename(result.path), size: result.size };
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  app.get("/api/backups", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    return listBackups(ctx.env.APP_DATA_DIR).map((b) => ({
+      name: b.name,
+      size: b.size,
+      mtime: b.mtime,
+    }));
+  });
+
+  // SPA fallback handled in index after static
+  void fs;
+}
+
+function extractUpstreamDial(
+  config: Record<string, unknown>,
+  siteId: string,
+  hostname: string,
+): string | null {
+  const apps = (config.apps ?? {}) as Record<string, unknown>;
+  const http = (apps.http ?? {}) as {
+    servers?: Record<string, { routes?: unknown[] }>;
+  };
+
+  for (const server of Object.values(http.servers ?? {})) {
+    for (const r of server.routes ?? []) {
+      if (!r || typeof r !== "object") continue;
+
+      const route = r as {
+        "@id"?: string;
+        match?: Array<{ host?: string[] }>;
+        handle?: Array<{
+          handler?: string;
+          upstreams?: Array<{ dial?: string }>;
+          handle?: unknown[];
+          routes?: Array<{
+            handle?: Array<{
+              handler?: string;
+              upstreams?: Array<{ dial?: string }>;
+            }>;
+          }>;
+        }>;
+      };
+
+      const idMatch = route["@id"] === siteId;
+      const hostMatch = (route.match ?? []).some((m) =>
+        m.host?.includes(hostname),
+      );
+
+      if (!idMatch && !hostMatch) continue;
+
+      const dial = findDialInHandlers(route.handle ?? []);
+      if (dial) return dial;
+    }
+  }
+
+  return null;
+}
+
+function findDialInHandlers(handlers: unknown[]): string | null {
+  for (const h of handlers) {
+    if (!h || typeof h !== "object") continue;
+
+    const obj = h as {
+      handler?: string;
+      upstreams?: Array<{ dial?: string }>;
+      handle?: unknown[];
+      routes?: Array<{ handle?: unknown[] }>;
+    };
+
+    if (obj.handler === "reverse_proxy" && obj.upstreams?.[0]?.dial) {
+      return obj.upstreams[0].dial;
+    }
+
+    if (Array.isArray(obj.handle)) {
+      const nested = findDialInHandlers(obj.handle);
+      if (nested) return nested;
+    }
+
+    if (Array.isArray(obj.routes)) {
+      for (const r of obj.routes) {
+        const nested = findDialInHandlers(r.handle ?? []);
+        if (nested) return nested;
+      }
+    }
+  }
+
+  return null;
+}

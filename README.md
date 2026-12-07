@@ -1,0 +1,131 @@
+# Pocket-Caddy
+
+Self-hosted control plane for **Caddy**: manage reverse-proxy sites, TLS (including DNS-01), DNS provider credentials, and **Pocket ID** auth — over Caddy Remote Admin mTLS. No agent on the Caddy host.
+
+## What you get
+
+- **Sites** — create, edit, import; host → upstream reverse proxies
+- **TLS** — ACME email + DNS-01 via configured providers (Cloudflare, Porkbun, Route53, DigitalOcean, Gandi, …)
+- **Auth** — plain proxy, app OIDC, or **forward auth** with caddy-security + Pocket ID (path include/exclude, root redirect, Authentik-style claim headers)
+- **Certs & config** — inspect served certificates; view/apply Caddy config snapshots
+- **Backups** — SQLite snapshots under the data directory
+
+```text
+Browser → Pocket-Caddy (:8080) → Caddy Remote Admin (mTLS)
+                               → Pocket ID (API / OIDC)
+```
+
+## Stack
+
+| Piece | Tech |
+| --- | --- |
+| API | Fastify + TypeScript |
+| UI | React + Vite + Tailwind |
+| Data | SQLite (`APP_DATA_DIR`) |
+| Deploy | Single Docker image / Node process |
+
+## Requirements
+
+**Pocket-Caddy host:** Docker (recommended) or Node.js 20+, persistent volume for `/data`.
+
+**Caddy host:** Remote Admin (experimental) plus a custom build:
+
+```bash
+xcaddy build \
+  --with github.com/greenpau/caddy-security \
+  --with github.com/caddy-dns/porkbun
+  # add other dns providers you use, e.g. github.com/caddy-dns/cloudflare
+```
+
+Target for docs/testing: **Caddy 2.9.x** (Remote Admin fields can change).
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env
+# set POCKET_CADDY_SECRET_KEY to a long random value
+docker compose up --build -d
+```
+
+Open [http://localhost:8080](http://localhost:8080) and complete Setup.
+
+### Environment
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_ADDR` | Listen address (default `:8080`) |
+| `APP_DATA_DIR` | SQLite + backups (default `/data`) |
+| `POCKET_CADDY_SECRET_KEY` | Encrypts secrets at rest (min 16 chars) |
+| `POCKET_CADDY_DOMAIN` | Public URL of Pocket-Caddy (OIDC callbacks) |
+| `CADDY_ADMIN_URL` | Initial Remote Admin URL (seed only) |
+| `CADDY_CLIENT_CERT` / `CADDY_CLIENT_KEY` / `CADDY_CA_CERT` | mTLS PEMs or paths (seed only) |
+| `POCKET_ID_URL` / `POCKET_ID_API_KEY` | Initial Pocket ID (seed only) |
+| `POCKET_CADDY_AUTH_ENABLED` / `POCKET_CADDY_AUTH_GROUP` | Initial app auth policy (seed only) |
+| `ACME_EMAIL` | Let’s Encrypt contact (seed only) |
+| `SETUP_ALLOWED_CIDRS` | CIDRs allowed during anonymous setup |
+| `SETUP_SECRET` | Optional one-time setup secret |
+
+Env values **seed SQLite only when a key was never saved**. UI-saved settings are not overwritten on restart.
+
+## Onboarding
+
+1. **Caddy** — paste existing mTLS credentials, or generate bootstrap JSON + client cert for a clean install (you apply config on the Caddy host; no SSH/agent).
+2. **Pocket ID** — connect an existing instance, or provision a reverse proxy for a new install. Do **not** put forward-auth in front of Pocket ID itself.
+3. **App auth** — optionally create a Pocket ID OIDC client named `Pocket-Caddy`, test login, then enable auth (fail-closed).
+
+## Sites & auth modes
+
+| Mode | Behavior |
+| --- | --- |
+| `none` | Plain reverse proxy |
+| `app_oidc` | Upstream has its own OIDC; optionally bootstrap a Pocket ID client (secret shown once) |
+| `forward_auth` | caddy-security + Pocket ID; protect all / include / exclude paths (e.g. `/api/*`) |
+
+**Advanced (per site):** root redirect (`/` → path), custom upstream headers, Authentik claim preset (`X-authentik-username` ← Pocket ID `preferred_username`, plus groups/email/name/uid).
+
+**DNS:** save a provider in the UI to encrypt credentials and **apply** it into Caddy’s ACME DNS challenge config.
+
+## Security
+
+- Secrets encrypted at rest; never returned to the UI (except one-time OIDC client secret on create).
+- Caddy Admin API is never proxied through Pocket-Caddy.
+- Auth enabled + unverified OIDC refuses normal operation; no anonymous fallback if Pocket ID is down.
+- Anonymous setup limited to private networks unless `SETUP_SECRET` is set.
+
+## Development
+
+```bash
+cp .env.example .env
+npm install
+npm run dev          # API :8080 + Vite :5173
+```
+
+Use [http://localhost:5173](http://localhost:5173) for UI hot reload. In development, `:8080` redirects `/` to Vite so you don’t hit a stale `web/dist`.
+
+```bash
+npm test
+npm run build
+npm run lint
+npm run lint:fix
+npm run format
+```
+
+Workspaces: `server`, `web`, `packages/eslint-config` (Prettier + ESLint, including blank-line / padding rule).
+
+CI (`.github/workflows/docker-publish.yml`) runs tests + build, then publishes `ghcr.io/<owner>/<repo>` on pushes/tags (PRs build only).
+
+## Backup / restore
+
+- Settings → Create backup → `$APP_DATA_DIR/backups`
+- Or copy `pocket-caddy.db` (stop writes first / use the backup API)
+
+## Known limitations
+
+- Caddy Remote Admin is **experimental**.
+- Certificate view inspects **served** certs (TLS handshake + automation), not a full internal storage inventory.
+- Forward auth needs a Caddy build with `caddy-security`.
+- Module detection depends on Admin API `/modules` (status may be `unknown`).
+
+## License
+
+MIT

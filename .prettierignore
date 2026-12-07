@@ -1,0 +1,8 @@
+# Ignore artifacts:
+*.generated.ts
+build
+coverage
+node_modules
+dist
+web/dist
+server/dist

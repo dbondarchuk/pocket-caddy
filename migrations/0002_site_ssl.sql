@@ -1,0 +1,1 @@
+ALTER TABLE sites_meta ADD COLUMN ssl_enabled INTEGER NOT NULL DEFAULT 1;

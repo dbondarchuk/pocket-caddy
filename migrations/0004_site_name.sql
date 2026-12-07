@@ -1,0 +1,1 @@
+ALTER TABLE sites_meta ADD COLUMN name TEXT NOT NULL DEFAULT '';

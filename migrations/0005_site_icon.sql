@@ -1,0 +1,2 @@
+ALTER TABLE sites_meta ADD COLUMN icon_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE sites_meta ADD COLUMN dark_icon_url TEXT NOT NULL DEFAULT '';

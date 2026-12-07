@@ -1,0 +1,422 @@
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Input,
+  PageHeader,
+  Switch,
+} from "@/components/ui";
+import { api } from "@/lib/api";
+import { Globe2, Plus, Search, Settings2, Trash2, Upload } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+
+type SiteRow = {
+  id: string | null;
+  hosts: string[];
+  handlers: string[];
+  meta: {
+    id: string;
+    hostname: string;
+    name?: string;
+    iconUrl?: string;
+    darkIconUrl?: string;
+    upstream?: string;
+    authMode: string;
+    protectMode: string;
+    pathPatterns: string[];
+    pocketIdClientId: string | null;
+    sslEnabled?: boolean;
+    enabled?: boolean;
+    websockets?: boolean;
+    forceSsl?: boolean;
+    hsts?: boolean;
+    needsOidcProvisioning?: boolean;
+  } | null;
+};
+
+export function SitesPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [sites, setSites] = useState<SiteRow[]>([]);
+  const [query, setQuery] = useState("");
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(
+    (location.state as { message?: string } | null)?.message ?? null,
+  );
+
+  const [devMode, setDevMode] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    hostname: string;
+  } | null>(null);
+
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function load() {
+    const data = await api<SiteRow[]>("/api/sites");
+    setSites(data);
+  }
+
+  useEffect(() => {
+    load().catch((e: Error) => setError(e.message));
+    api<{ status: string; dev?: boolean }>("/api/health")
+      .then((h) => setDevMode(Boolean(h.dev)))
+      .catch(() => setDevMode(import.meta.env.DEV));
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const forwardedHost = (s: SiteRow) =>
+      (s.meta?.hostname || s.hosts[0] || "").toLowerCase();
+
+    const list = !q
+      ? sites
+      : sites.filter((s) => {
+          const hay = [
+            ...s.hosts,
+            s.meta?.name,
+            s.meta?.hostname,
+            s.meta?.upstream,
+            s.meta?.authMode,
+            s.id,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+
+          return hay.includes(q);
+        });
+
+    return [...list].sort((a, b) =>
+      forwardedHost(a).localeCompare(forwardedHost(b)),
+    );
+  }, [sites, query]);
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api(`/api/sites/${deleteTarget.id}`, { method: "DELETE" });
+      setMessage(`Deleted ${deleteTarget.hostname}`);
+      setDeleteTarget(null);
+      await load();
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function toggleEnabled(site: SiteRow, enabled: boolean) {
+    const manageId = site.meta?.id;
+    if (!manageId) return;
+
+    setTogglingId(manageId);
+    setError(null);
+    // Optimistic update
+    setSites((prev) =>
+      prev.map((s) =>
+        s.meta?.id === manageId && s.meta
+          ? { ...s, meta: { ...s.meta, enabled } }
+          : s,
+      ),
+    );
+
+    try {
+      await api(`/api/sites/${manageId}`, {
+        method: "PATCH",
+        json: { enabled },
+      });
+
+      setMessage(
+        enabled
+          ? `Enabled ${site.meta?.hostname}`
+          : `Disabled ${site.meta?.hostname}`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      await load().catch(() => undefined);
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Sites"
+        description="Reverse-proxy sites with optional Pocket ID OIDC or forward auth."
+        action={
+          <div className="flex flex-wrap gap-2">
+            {devMode ? (
+              <Button
+                variant="destructive"
+                loading={deletingAll}
+                disabled={!sites.some((s) => s.meta?.id) || deletingAll}
+                onClick={() => {
+                  const count = sites.filter((s) => s.meta?.id).length;
+                  if (
+                    !confirm(
+                      `Delete all ${count} managed site(s)? This cannot be undone.`,
+                    )
+                  ) {
+                    return;
+                  }
+
+                  void (async () => {
+                    setDeletingAll(true);
+                    setError(null);
+                    try {
+                      const result = await api<{ deleted: number }>(
+                        "/api/sites",
+                        { method: "DELETE", json: {} },
+                      );
+
+                      setMessage(`Deleted ${result.deleted} site(s)`);
+                      await load();
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setDeletingAll(false);
+                    }
+                  })();
+                }}
+              >
+                <Trash2 className="size-4" />
+                Delete all
+              </Button>
+            ) : null}
+            <Button variant="outline" onClick={() => navigate("/sites/import")}>
+              <Upload className="size-4" />
+              Import NPM
+            </Button>
+            <Button onClick={() => navigate("/sites/new")}>
+              <Plus className="size-4" />
+              Create site
+            </Button>
+          </div>
+        }
+      />
+
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {message ? <Alert tone="success">{message}</Alert> : null}
+
+      <Card>
+        <CardHeader
+          title="Current sites"
+          icon={<Globe2 className="size-4" />}
+          action={
+            <div className="relative w-full max-w-xs">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search hosts…"
+                className="h-9 pl-9"
+                aria-label="Search hosts"
+              />
+            </div>
+          }
+        />
+        <CardBody>
+          {sites.length === 0 ? (
+            <div className="space-y-3 py-6 text-center">
+              <p className="text-sm text-muted-foreground">No sites yet.</p>
+              <Link
+                to="/sites/new"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                <Plus className="size-3.5" />
+                Create your first site
+              </Link>
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No hosts match “{query.trim()}”.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {filtered.map((s, i) => {
+                const host = s.meta?.hostname || s.hosts[0] || null;
+
+                const hostLabel = s.hosts.join(", ") || host || s.id || "route";
+
+                const displayName = s.meta?.name?.trim() || null;
+                // No custom name → show hostname as the title
+                const title = displayName || host || hostLabel;
+                const manageId = s.meta?.id;
+                const enabled = s.meta?.enabled !== false;
+                const upstream = s.meta?.upstream?.trim() || "";
+                const routeLine = [hostLabel, upstream ? `→ ${upstream}` : ""]
+                  .filter(Boolean)
+                  .join(" ");
+
+                return (
+                  <li
+                    key={manageId || i}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {manageId ? (
+                        <Switch
+                          checked={enabled}
+                          disabled={togglingId === manageId}
+                          aria-label={enabled ? "Disable site" : "Enable site"}
+                          onChange={(next) => void toggleEnabled(s, next)}
+                        />
+                      ) : null}
+                      {(() => {
+                        const iconSrc =
+                          s.meta?.iconUrl || s.meta?.darkIconUrl || "";
+
+                        const monogram = (title || "?")
+                          .trim()
+                          .charAt(0)
+                          .toUpperCase();
+
+                        return iconSrc ? (
+                          <div className="size-9 shrink-0 overflow-hidden rounded-lg border border-border/70 bg-white">
+                            <img
+                              src={iconSrc}
+                              alt=""
+                              className="size-full object-contain p-1"
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/50 text-sm font-semibold text-muted-foreground"
+                            aria-hidden
+                          >
+                            {monogram || "?"}
+                          </div>
+                        );
+                      })()}
+                      <div className="min-w-0">
+                        {host ? (
+                          <a
+                            href={`${s.meta?.sslEnabled === false ? "http" : "https"}://${host}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-foreground underline-offset-4 hover:underline"
+                            title={`Open ${s.meta?.sslEnabled === false ? "http" : "https"}://${host}`}
+                          >
+                            {title}
+                          </a>
+                        ) : (
+                          <div className="font-medium">{title}</div>
+                        )}
+                        {routeLine ? (
+                          <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {routeLine}
+                          </div>
+                        ) : null}
+                        <div className="mt-1 flex flex-wrap gap-2 text-xs">
+                          {manageId ? (
+                            <Badge tone={enabled ? "success" : "danger"}>
+                              {enabled ? "enabled" : "disabled"}
+                            </Badge>
+                          ) : null}
+                          {s.meta ? (
+                            <Badge
+                              tone={
+                                s.meta.sslEnabled === false
+                                  ? "warning"
+                                  : "success"
+                              }
+                            >
+                              {s.meta.sslEnabled === false ? "HTTP" : "SSL"}
+                            </Badge>
+                          ) : null}
+                          {s.meta?.forceSsl ? <Badge>force SSL</Badge> : null}
+                          {s.meta?.hsts ? <Badge>HSTS</Badge> : null}
+                          {s.meta?.websockets === false ? (
+                            <Badge tone="warning">no WS</Badge>
+                          ) : s.meta ? (
+                            <Badge>WebSockets</Badge>
+                          ) : null}
+                          {s.meta ? (
+                            <Badge
+                              tone={
+                                s.meta.needsOidcProvisioning
+                                  ? "warning"
+                                  : "success"
+                              }
+                            >
+                              {s.meta.authMode}
+                            </Badge>
+                          ) : (
+                            <Badge>unmanaged</Badge>
+                          )}
+                          {s.meta?.needsOidcProvisioning ? (
+                            <Badge tone="danger">
+                              missing OIDC in Pocket ID
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {manageId ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => navigate(`/sites/${manageId}`)}
+                        >
+                          <Settings2 className="size-3.5" />
+                          Manage
+                        </Button>
+                      ) : null}
+                      {manageId ? (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeleteTarget({
+                              id: manageId,
+                              hostname:
+                                s.meta?.hostname || s.hosts[0] || manageId,
+                            });
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        title="Delete site"
+        description="This permanently removes the site from Caddy and cannot be undone."
+        confirmValue={deleteTarget?.hostname ?? ""}
+        confirmLabel="hostname"
+        busy={deleting}
+        error={deleteError}
+        onCancel={() => {
+          if (deleting) return;
+
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
+    </div>
+  );
+}

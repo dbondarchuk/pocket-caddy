@@ -1,0 +1,21 @@
+{
+  "name": "@pocket-caddy/eslint-config",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "main": "./index.js",
+  "files": [
+    "index.js",
+    "rules"
+  ],
+  "peerDependencies": {
+    "eslint": "^9.0.0",
+    "typescript": ">=5.0.0"
+  },
+  "dependencies": {
+    "@typescript-eslint/parser": "^8.26.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.4",
+    "eslint-plugin-react-hooks": "^5.2.0"
+  }
+}
