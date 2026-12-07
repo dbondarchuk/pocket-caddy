@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { removeHostRoute, upsertHostRoute } from "../src/caddy/config.js";
+import {
+  listSiteSummaries,
+  removeHostRoute,
+  upsertHostRoute,
+} from "../src/caddy/config.js";
 import {
   normalizePathPattern,
   pathMatchers,
@@ -47,6 +51,22 @@ describe("caddy config patch", () => {
     expect(routes.find((r) => r.mystery === true)).toBeTruthy();
     expect(routes.some((r) => r["@id"] === "site_a")).toBe(true);
     expect(routes.some((r) => r["@id"] === "site_a__force_ssl")).toBe(true);
+  });
+
+  it("hides __force_ssl helpers from site summaries", () => {
+    const config = upsertHostRoute(
+      {},
+      {
+        id: "pocketid_proxy",
+        hostname: "id.example.com",
+        upstream: "pocket-id:1411",
+      },
+    );
+
+    const summaries = listSiteSummaries(config);
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]?.id).toBe("pocketid_proxy");
+    expect(summaries[0]?.hosts).toEqual(["id.example.com"]);
   });
 
   it("removes by id without dropping others", () => {

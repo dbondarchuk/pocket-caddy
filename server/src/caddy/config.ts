@@ -436,9 +436,12 @@ export function listSiteSummaries(config: Record<string, unknown>) {
 
       const route = r as {
         "@id"?: string;
-        match?: Array<{ host?: string[] }>;
+        match?: Array<{ host?: string[]; protocol?: string }>;
         handle?: Array<{ handler?: string }>;
       };
+
+      // Internal HTTP→HTTPS helpers — not user-facing sites
+      if (route["@id"]?.endsWith("__force_ssl")) continue;
 
       const hosts = (route.match ?? []).flatMap((m) => m.host ?? []);
       const handlers = (route.handle ?? [])

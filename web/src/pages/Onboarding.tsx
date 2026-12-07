@@ -100,6 +100,8 @@ export function OnboardingPage() {
 
   const [selectedGroup, setSelectedGroup] = useState("");
   const [authOidcClientId, setAuthOidcClientId] = useState("");
+  const [authVerified, setAuthVerified] = useState(false);
+  const [oidcReady, setOidcReady] = useState(false);
   const [publicHostname, setPublicHostname] = useState("");
   const [pocketUpstream, setPocketUpstream] = useState("pocket-id:1411");
 
@@ -112,8 +114,19 @@ export function OnboardingPage() {
         hasClientKey: boolean;
         onboardingData: Record<string, unknown>;
       }>("/api/caddy/setup-state"),
-      api<{ acmeEmail?: string }>("/api/settings").catch(() => ({
+      api<{
+        acmeEmail?: string;
+        oidcClientId?: string;
+        authGroup?: string;
+        authVerified?: boolean;
+        hasOidcClient?: boolean;
+        secrets?: { oidcClientSecret?: boolean };
+      }>("/api/settings").catch(() => ({
         acmeEmail: "",
+        oidcClientId: "",
+        authGroup: "",
+        authVerified: false,
+        hasOidcClient: false,
       })),
     ]);
 
@@ -121,6 +134,21 @@ export function OnboardingPage() {
     setHasSavedClientCreds(setup.hasClientCert && setup.hasClientKey);
 
     const saved = setup.onboardingData ?? {};
+    const linkedClientId =
+      (typeof saved.authOidcClientId === "string" && saved.authOidcClientId) ||
+      settings.oidcClientId ||
+      "";
+
+    if (linkedClientId) setAuthOidcClientId(linkedClientId);
+
+    setAuthVerified(Boolean(settings.authVerified));
+    setOidcReady(
+      Boolean(
+        settings.hasOidcClient ??
+        (settings.oidcClientId && settings.secrets?.oidcClientSecret),
+      ),
+    );
+
     if (typeof saved.adminIdentity === "string" && saved.adminIdentity) {
       setAdminIdentity(saved.adminIdentity);
     }
@@ -189,7 +217,19 @@ export function OnboardingPage() {
   }
 
   useEffect(() => {
-    load().catch((e: Error) => setError(e.message));
+    load()
+      .then(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("setup_auth") === "verified") {
+          setAuthVerified(true);
+          setMessage(
+            "Pocket ID login verified. Enable auth to finish, or skip for now.",
+          );
+
+          window.history.replaceState({}, "", "/");
+        }
+      })
+      .catch((e: Error) => setError(e.message));
   }, []);
 
   // Groups live in React state after Pocket ID validate; reload them on auth
@@ -202,7 +242,25 @@ export function OnboardingPage() {
       "/api/pocketid/groups",
     )
       .then((list) => {
-        if (!cancelled) setGroups(Array.isArray(list) ? list : []);
+        if (cancelled) return;
+
+        const next = Array.isArray(list) ? list : [];
+        setGroups(next);
+
+        // Restore allowed group from settings (stored as name or id).
+        void api<{ authGroup?: string }>("/api/settings")
+          .then((s) => {
+            if (cancelled || !s.authGroup?.trim()) return;
+
+            const saved = s.authGroup.trim();
+            const match = next.find(
+              (g) =>
+                g.id === saved || g.name === saved || g.friendlyName === saved,
+            );
+
+            if (match) setSelectedGroup(match.id);
+          })
+          .catch(() => undefined);
       })
       .catch(() => {
         // Pocket ID not configured / unreachable — leave select with default only
@@ -980,6 +1038,17 @@ export function OnboardingPage() {
               </p>
             </div>
 
+            {authVerified ? (
+              <Alert>
+                Pocket ID login verified
+                {authOidcClientId
+                  ? ` for client ${authOidcClientId.slice(0, 8)}…`
+                  : ""}
+                . Enable auth to finish setup, or skip and turn it on later in
+                Settings.
+              </Alert>
+            ) : null}
+
             <OidcClientSelect
               value={authOidcClientId}
               onChange={setAuthOidcClientId}
@@ -1000,66 +1069,84 @@ export function OnboardingPage() {
             </Field>
 
             <div className="grid gap-2">
+              {!authVerified ? (
+                <>
+                  <Button
+                    loading={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setError(null);
+                      try {
+                        let list = groups;
+                        if (!list.length) {
+                          list = await api("/api/pocketid/groups");
+                          setGroups(list);
+                        }
+
+                        const group = list.find((g) => g.id === selectedGroup);
+                        const result = await api<{
+                          clientId: string;
+                          reused?: boolean;
+                          redirectUri?: string;
+                          publicUrl?: string;
+                        }>("/api/auth/provision-oidc", {
+                          method: "POST",
+                          json: {
+                            groupId: selectedGroup || undefined,
+                            groupName: group?.name,
+                            clientId: authOidcClientId || undefined,
+                            rotateClientSecret: true,
+                            // Callback must match the URL the browser used to open us.
+                            publicUrl: window.location.origin,
+                          },
+                        });
+
+                        setAuthOidcClientId(result.clientId);
+                        setOidcReady(true);
+                        setAuthVerified(false);
+                        await setStep("auth", {
+                          authOidcClientId: result.clientId,
+                          oidcLinked: true,
+                        });
+
+                        setMessage(
+                          result.reused
+                            ? `Linked existing OIDC client (callback ${result.redirectUri ?? "added"}). Test login, then enable auth.`
+                            : `OIDC client created (callback ${result.redirectUri ?? "set"}). Test login, then enable auth.`,
+                        );
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : String(e));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {authOidcClientId
+                      ? "Link OIDC client"
+                      : "Provision OIDC client"}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={!oidcReady && !authOidcClientId}
+                    onClick={() => (window.location.href = "/api/auth/login")}
+                  >
+                    Test Pocket ID login
+                  </Button>
+                </>
+              ) : null}
+
               <Button
                 loading={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError(null);
-                  try {
-                    let list = groups;
-                    if (!list.length) {
-                      list = await api("/api/pocketid/groups");
-                      setGroups(list);
-                    }
-
-                    const group = list.find((g) => g.id === selectedGroup);
-                    const result = await api<{
-                      clientId: string;
-                      reused?: boolean;
-                      redirectUri?: string;
-                      publicUrl?: string;
-                    }>("/api/auth/provision-oidc", {
-                      method: "POST",
-                      json: {
-                        groupId: selectedGroup || undefined,
-                        groupName: group?.name,
-                        clientId: authOidcClientId || undefined,
-                        rotateClientSecret: true,
-                        // Callback must match the URL the browser used to open us.
-                        publicUrl: window.location.origin,
-                      },
-                    });
-
-                    setAuthOidcClientId(result.clientId);
-                    setMessage(
-                      result.reused
-                        ? `Linked existing OIDC client (callback ${result.redirectUri ?? "added"}). Test login, then enable auth.`
-                        : `OIDC client created (callback ${result.redirectUri ?? "set"}). Test login, then enable auth.`,
-                    );
-                  } catch (e) {
-                    setError(e instanceof Error ? e.message : String(e));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {authOidcClientId
-                  ? "Link OIDC client"
-                  : "Provision OIDC client"}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => (window.location.href = "/api/auth/login")}
-              >
-                Test Pocket ID login
-              </Button>
-              <Button
-                variant="outline"
-                loading={busy}
+                disabled={!authVerified}
                 onClick={() => finishSetup(true)}
               >
                 Enable auth & finish
               </Button>
+              {!authVerified ? (
+                <p className="text-xs text-muted-foreground">
+                  Complete a test login before enabling auth.
+                </p>
+              ) : null}
               <Button
                 variant="ghost"
                 loading={busy}

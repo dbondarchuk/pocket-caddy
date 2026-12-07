@@ -29,10 +29,15 @@ export function OidcClientSelect({
       .catch((e: Error) => setError(e.message));
   }, []);
 
+  const known = clients.some((c) => c.id === value);
+
   return (
     <Field label={label} hint={error ? error : hint}>
       <Select value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Create new OIDC client</option>
+        {value && !known ? (
+          <option value={value}>Linked client — {value.slice(0, 8)}…</option>
+        ) : null}
         {clients.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}

@@ -513,10 +513,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     try {
       let config = await caddy.getConfig();
       config = ensureHttpServer(config);
-      const siteId = `pocketid_proxy`;
+      // Stable id — re-provision updates this site instead of creating another.
+      const siteId = "pocketid_proxy";
+      const hostname = body.publicHostname.trim().toLowerCase();
       config = upsertHostRoute(config, {
         id: siteId,
-        hostname: body.publicHostname,
+        hostname,
         upstream: body.upstream,
         handlers: [
           {
@@ -533,19 +535,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         }
 
         const subjects = body.wildcard
-          ? [
-              body.publicHostname,
-              `*.${body.publicHostname.replace(/^\*\./, "")}`,
-            ]
-          : [body.publicHostname];
+          ? [hostname, `*.${hostname.replace(/^\*\./, "")}`]
+          : [hostname];
 
-        // Prefer apex + optional wildcard based on hostname
         const hostSubjects = body.wildcard
-          ? [
-              body.publicHostname,
-              `*.${body.publicHostname.split(".").slice(-2).join(".")}`,
-            ]
-          : [body.publicHostname];
+          ? [hostname, `*.${hostname.split(".").slice(-2).join(".")}`]
+          : [hostname];
 
         const acmeEmail = ctx.settings.getAll().acmeEmail?.trim();
         const tlsPolicy = {
@@ -563,17 +558,36 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         if (!config.apps || typeof config.apps !== "object") config.apps = {};
         const apps = config.apps as Record<string, unknown>;
         const tls = (apps.tls ?? {}) as {
-          automation?: { policies?: unknown[] };
+          automation?: { policies?: Array<{ subjects?: string[] }> };
         };
 
-        const policies = [...(tls.automation?.policies ?? []), tlsPolicy];
+        // Replace prior policies for these subjects instead of stacking duplicates.
+        const subjectSet = new Set(
+          (tlsPolicy.subjects as string[]).map((s) => s.toLowerCase()),
+        );
+
+        const existing = (tls.automation?.policies ?? []).filter((p) => {
+          const ps = (p.subjects ?? []).map((s) => s.toLowerCase());
+          return !ps.some((s) => subjectSet.has(s));
+        });
+
         apps.tls = {
           ...tls,
-          automation: { ...(tls.automation ?? {}), policies },
+          automation: {
+            ...(tls.automation ?? {}),
+            policies: [...existing, tlsPolicy],
+          },
         };
       }
 
       await caddy.loadConfig(config);
+      ctx.sites.rememberPlainProxy({
+        siteId,
+        hostname,
+        upstream: body.upstream,
+        name: "Pocket ID",
+      });
+
       ctx.settings.patch({
         pocketIdUrl:
           ctx.settings.getAll().pocketIdUrl ||
@@ -581,10 +595,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       });
 
       ctx.audit.record("pocketid.proxy_provisioned", {
-        hostname: body.publicHostname,
+        hostname,
+        siteId,
       });
 
-      return { ok: true, hostname: body.publicHostname };
+      return { ok: true, hostname, siteId };
     } finally {
       caddy.close();
     }
@@ -780,6 +795,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       });
 
       ctx.audit.record("auth.login", { sub: user.sub }, user.email);
+
+      // During setup, land back on the Auth step with a verified flag.
+      const onboarding = ctx.onboarding.get();
+      if (!settings.onboardingComplete && onboarding.status !== "completed") {
+        return reply.redirect("/?setup_auth=verified");
+      }
+
       return reply.redirect("/");
     } catch (err) {
       ctx.audit.record("auth.login_failed", {

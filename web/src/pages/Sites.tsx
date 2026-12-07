@@ -254,7 +254,9 @@ export function SitesPage() {
                 const displayName = s.meta?.name?.trim() || null;
                 // No custom name → show hostname as the title
                 const title = displayName || host || hostLabel;
-                const manageId = s.meta?.id;
+                // Managed meta id, or raw Caddy @id for unmanaged routes
+                const manageId = s.meta?.id || s.id || null;
+                const isManaged = Boolean(s.meta);
                 const enabled = s.meta?.enabled !== false;
                 const upstream = s.meta?.upstream?.trim() || "";
                 const routeLine = [hostLabel, upstream ? `→ ${upstream}` : ""]
@@ -267,7 +269,7 @@ export function SitesPage() {
                     className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      {manageId ? (
+                      {isManaged && manageId ? (
                         <Switch
                           checked={enabled}
                           disabled={togglingId === manageId}
@@ -366,7 +368,7 @@ export function SitesPage() {
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {manageId ? (
+                      {isManaged && manageId ? (
                         <Button
                           variant="secondary"
                           size="sm"

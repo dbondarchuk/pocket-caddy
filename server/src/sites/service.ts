@@ -1129,6 +1129,36 @@ export class SitesService {
     );
   }
 
+  /**
+   * Register / refresh a plain reverse-proxy site (e.g. Pocket ID bootstrap).
+   * Idempotent on `siteId` so re-running provision updates hostname/upstream
+   * instead of leaving orphan unmanaged routes.
+   */
+  rememberPlainProxy(meta: {
+    siteId: string;
+    hostname: string;
+    upstream: string;
+    name?: string;
+  }) {
+    this.saveMeta({
+      id: meta.siteId,
+      hostname: meta.hostname.trim().toLowerCase(),
+      name: meta.name?.trim() || "Pocket ID",
+      upstream: meta.upstream.trim(),
+      authMode: "none",
+      protectMode: "all",
+      pathPatterns: [],
+      pocketIdClientId: null,
+      allowedGroups: [],
+      caddyRouteId: meta.siteId,
+      sslEnabled: true,
+      enabled: true,
+      websockets: true,
+      forceSsl: true,
+      hsts: false,
+    });
+  }
+
   private snapshot(config: unknown, label: string, createdBy?: string) {
     this.db
       .insert(configSnapshots)
