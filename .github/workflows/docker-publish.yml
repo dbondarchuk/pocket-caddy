@@ -27,12 +27,15 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Prefer install over ci: mac-generated lockfiles often omit other OS
-      # optional deps (npm/cli#4828), which breaks Rollup/Vite on Linux.
+      # macOS lockfiles omit other-OS optional natives (npm/cli#4828).
+      # Install Linux bindings needed by Rollup, Lightning CSS, and Tailwind.
       - name: Install
         run: |
           npm install
-          npm install --no-save @rollup/rollup-linux-x64-gnu
+          npm install --no-save \
+            @rollup/rollup-linux-x64-gnu \
+            lightningcss-linux-x64-gnu \
+            @tailwindcss/oxide-linux-x64-gnu
 
       - name: Test
         run: npm test
