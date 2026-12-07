@@ -1,25 +1,24 @@
 services:
   pocket-caddy:
-    build: .
-    image: pocket-caddy:local
+    image: ghcr.io/dbondarchuk/pocket-caddy:${POCKET_CADDY_TAG:-latest}
     container_name: pocket-caddy
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "${POCKET_CADDY_PORT:-8080}:8080"
     env_file:
       - .env
     environment:
       APP_ADDR: ":8080"
+      # Keep SQLite inside the mounted volume
       APP_DATA_DIR: /data
       TZ: ${TZ:-UTC}
     volumes:
-      - pocket-caddy-data:/data
+      # Host folder → container /data (DB + backups).
+      # Examples: ./data  or  /mnt/storage/pocket-caddy
+      - ${DATA_DIR:-./data}:/data
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
-
-volumes:
-  pocket-caddy-data:

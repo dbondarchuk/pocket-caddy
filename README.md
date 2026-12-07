@@ -41,13 +41,25 @@ Target for docs/testing: **Caddy 2.9.x** (Remote Admin fields can change).
 
 ## Quick start (Docker)
 
+Image: `ghcr.io/dbondarchuk/pocket-caddy` (tags: `latest`, `main`, semver, `sha-…`).
+
 ```bash
 cp .env.example .env
 # set POCKET_CADDY_SECRET_KEY to a long random value
-docker compose up --build -d
+
+# Optional: host folder for SQLite + backups (default ./data)
+# export DATA_DIR=/mnt/storage/pocket-caddy
+# mkdir -p "$DATA_DIR" && chown 1000:1000 "$DATA_DIR"
+
+docker compose pull
+docker compose up -d
 ```
 
 Open [http://localhost:8080](http://localhost:8080) and complete Setup.
+
+`VOLUME ["/data"]` in the image is just the mount point — compose bind-mounts `${DATA_DIR:-./data}` over it. The process runs as UID/GID **1000**, so chown the host folder accordingly (or Docker Desktop usually handles `./data` for you).
+
+To build locally instead of pulling GHCR: `docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d` (or `docker build -t pocket-caddy:local .`).
 
 ### Environment
 

@@ -24,9 +24,10 @@ COPY . .
 RUN npm run build -w web && npm run build -w server
 
 FROM node:22-alpine AS runner
+# Fixed UID so host bind mounts (e.g. ./data:/data) can chown predictably.
 RUN apk add --no-cache tini \
-  && addgroup -S pocket \
-  && adduser -S pocket -G pocket
+  && addgroup -S -g 1000 pocket \
+  && adduser -S -u 1000 -G pocket pocket
 WORKDIR /app
 
 ENV NODE_ENV=production \
@@ -41,6 +42,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/web/dist ./web/dist
 COPY --from=build /app/migrations ./migrations
 
+# /data is the SQLite + backups dir. Bind-mount any host path over it
+# (compose: ${DATA_DIR}:/data). VOLUME only documents the mount point.
 RUN mkdir -p /data && chown -R pocket:pocket /data /app
 USER pocket
 VOLUME ["/data"]
