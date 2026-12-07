@@ -57,7 +57,7 @@ docker compose up -d
 
 Open [http://localhost:8080](http://localhost:8080) and complete Setup.
 
-`VOLUME ["/data"]` in the image is just the mount point — compose bind-mounts `${DATA_DIR:-./data}` over it. The process runs as UID/GID **1000**, so chown the host folder accordingly (or Docker Desktop usually handles `./data` for you).
+`VOLUME ["/data"]` in the image is just the mount point — compose bind-mounts `${DATA_DIR:-./data}` over it. The process runs as the image `node` user (UID/GID **1000**), so `chown 1000:1000` the host folder if needed.
 
 To build locally instead of pulling GHCR: `docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d` (or `docker build -t pocket-caddy:local .`).
 
