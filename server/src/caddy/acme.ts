@@ -263,9 +263,28 @@ function subjectsOverlap(a: string[], b: string[]): boolean {
 }
 
 /**
+ * Caddy picks the first matching automation policy (empty subjects = catch-all).
+ * Keep subject-specific policies before any catch-all so they are reachable.
+ */
+export function orderTlsAutomationPolicies<
+  T extends { subjects?: string[] | null },
+>(policies: T[]): T[] {
+  const specific: T[] = [];
+  const catchAll: T[] = [];
+  for (const p of policies) {
+    const subjects = p.subjects ?? [];
+    if (subjects.length === 0) catchAll.push(p);
+    else specific.push(p);
+  }
+
+  return [...specific, ...catchAll];
+}
+
+/**
  * Attach / replace a TLS automation policy for the given subjects.
  * Pass dnsProvider for DNS-01 (HTTP/TLS-ALPN disabled); omit it for HTTP-01.
  * Existing policies that cover any of the same subjects are removed first.
+ * Subject-specific policies are ordered before catch-all (no-subjects) policies.
  */
 export function mergeTlsSubjectsPolicy(
   config: Record<string, unknown>,
@@ -312,7 +331,7 @@ export function mergeTlsSubjectsPolicy(
     ...tls,
     automation: {
       ...(tls.automation ?? {}),
-      policies: [...existing, tlsPolicy],
+      policies: orderTlsAutomationPolicies([...existing, tlsPolicy]),
     },
   };
 

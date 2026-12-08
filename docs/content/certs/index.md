@@ -28,3 +28,4 @@ Optional **ACME email** on the site form overrides the default from **[Settings]
 
 - Module detection for DNS / security depends on the Admin API `/modules` endpoint (status may be `unknown`).
 - Configure ACME email under **[Settings](/docs/settings)** and DNS credentials under **[DNS](/docs/dns)** before issuing wildcards or DNS-01 host certs.
+- Caddy matches TLS automation policies in order (first match wins). A DNS provider applied under **DNS** adds a catch-all policy with no `subjects`; Pocket-Caddy keeps host-specific policies **before** that catch-all so HTTP-01 site certs are not overridden by DNS-01.

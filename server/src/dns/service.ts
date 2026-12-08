@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { buildAcmeIssuer } from "../caddy/acme.js";
+import { buildAcmeIssuer, orderTlsAutomationPolicies } from "../caddy/acme.js";
 import type { CaddyClient } from "../caddy/client.js";
 import { deepClone } from "../caddy/config.js";
 import type { AppDb } from "../db/client.js";
@@ -236,19 +236,21 @@ export class DnsService {
       automation?: { policies?: Array<Record<string, unknown>> };
     };
 
-    const policies = [...(tls.automation?.policies ?? [])].filter(
-      (p) => p["@id"] !== "pocket-caddy-dns-default",
-    );
-
-    policies.unshift({
-      "@id": "pocket-caddy-dns-default",
-      issuers: [
-        buildAcmeIssuer({
-          email: opts?.acmeEmail,
-          dnsProvider: providerConfig as Record<string, unknown>,
-        }),
-      ],
-    });
+    // Catch-all (no subjects) must be last — Caddy uses first-match-wins.
+    const policies = orderTlsAutomationPolicies([
+      ...(tls.automation?.policies ?? []).filter(
+        (p) => p["@id"] !== "pocket-caddy-dns-default",
+      ),
+      {
+        "@id": "pocket-caddy-dns-default",
+        issuers: [
+          buildAcmeIssuer({
+            email: opts?.acmeEmail,
+            dnsProvider: providerConfig as Record<string, unknown>,
+          }),
+        ],
+      },
+    ]);
 
     apps.tls = {
       ...tls,

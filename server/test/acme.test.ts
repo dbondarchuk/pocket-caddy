@@ -6,6 +6,7 @@ import {
   hostnameCoveredBySubjects,
   listTlsCertOptions,
   mergeDns01TlsPolicy,
+  orderTlsAutomationPolicies,
   registrableApex,
   wildcardSubject,
 } from "../src/caddy/acme.js";
@@ -158,6 +159,59 @@ describe("ensureTlsPolicyForMode", () => {
     expect(policies.some((p) => p.subjects?.[0] === "caddy.example.com")).toBe(
       true,
     );
+  });
+
+  it("keeps subject-specific policies before a catch-all (Caddy first-match)", () => {
+    const config = configWithPolicies([]);
+    const apps = config.apps as {
+      tls: { automation: { policies: Array<Record<string, unknown>> } };
+    };
+
+    apps.tls.automation.policies = [
+      {
+        "@id": "pocket-caddy-dns-default",
+        issuers: [{ module: "acme", challenges: { http: { disabled: true } } }],
+      },
+    ];
+
+    const result = ensureTlsPolicyForMode(config, {
+      hostname: "id.example.com",
+      mode: "new_host",
+      dnsProvider: null,
+      email: "http@example.com",
+    });
+
+    const policies = (
+      result.config.apps as {
+        tls: {
+          automation: {
+            policies: Array<{
+              "@id"?: string;
+              subjects?: string[];
+              issuers?: Array<{ challenges?: unknown }>;
+            }>;
+          };
+        };
+      }
+    ).tls.automation.policies;
+
+    expect(policies.map((p) => p["@id"] ?? p.subjects?.[0])).toEqual([
+      "pocket-caddy-host-id-example-com",
+      "pocket-caddy-dns-default",
+    ]);
+
+    expect(policies[0]?.issuers?.[0]?.challenges).toBeUndefined();
+  });
+
+  it("orderTlsAutomationPolicies moves catch-alls to the end", () => {
+    expect(
+      orderTlsAutomationPolicies([
+        { "@id": "default", subjects: [] },
+        { "@id": "host", subjects: ["a.example.com"] },
+        { subjects: undefined },
+        { "@id": "wild", subjects: ["*.example.com"] },
+      ]).map((p) => p["@id"] ?? "anon"),
+    ).toEqual(["host", "wild", "default", "anon"]);
   });
 
   it("writes an HTTP-01 host policy (no DNS challenges) for new_host without DNS provider", () => {
