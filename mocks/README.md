@@ -5,10 +5,10 @@ Standalone local stand-ins for **Caddy Admin API** and **Pocket ID**, with their
 ## Run
 
 ```bash
-npm run mocks            # both
-npm run mocks:caddy
-npm run mocks:pocketid
-npm run dev:mocks        # mocks + pocket-caddy server + web
+yarn mocks            # both
+yarn mocks:caddy
+yarn mocks:pocketid
+yarn dev:mocks        # mocks + pocket-caddy server + web
 ```
 
 Defaults: Caddy `https://localhost:20221`, Pocket ID `http://127.0.0.1:9090` (API key `dev-mock-key`).
@@ -23,8 +23,8 @@ Defaults: Caddy `https://localhost:20221`, Pocket ID `http://127.0.0.1:9090` (AP
 | `mocks/data/env.snippet` | Copy-paste seed for Pocket-Caddy `.env` |
 
 ```bash
-npm run mocks:reset                 # delete both SQLite DBs (+ env.snippet)
-MOCK_RESET_TLS=1 npm run mocks:reset
+yarn mocks:reset                 # delete both SQLite DBs (+ env.snippet)
+MOCK_RESET_TLS=1 yarn mocks:reset
 # or: rm mocks/data/caddy.db mocks/data/pocketid.db
 ```
 

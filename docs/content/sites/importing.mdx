@@ -1,0 +1,120 @@
+---
+description: Import Nginx Proxy Manager hosts into Pocket-Caddy from NPM database.sqlite - preview, options, and what is mapped.
+---
+
+# Import from Nginx Proxy Manager
+
+Pocket-Caddy can import sites from **Nginx Proxy Manager (NPM) only**. There is no generic CSV/JSON site import. You upload NPM’s **SQLite database file** (`database.sqlite`); Pocket-Caddy reads the `proxy_host` and `redirection_host` tables and turns each domain into a Pocket-Caddy proxy or redirect site.
+
+![NPM import upload](/img/sites/sites-import.png)
+
+## Before you start
+
+- Caddy is connected in Pocket-Caddy (import writes sites into live Caddy config).
+- You can copy `database.sqlite` off the NPM host (Docker volume or bind mount).
+- Review auth afterward - NPM access lists are not imported as Pocket-Caddy auth.
+
+## Get NPM’s SQLite file
+
+NPM stores config in SQLite, usually named **`database.sqlite`**.
+
+On a typical Docker install the file lives in the NPM data volume, for example:
+
+```text
+/data/database.sqlite
+```
+
+Copy it out of the container or from the host volume (examples):
+
+<CopyCommand label="Docker copy" command="docker cp npm:/data/database.sqlite ./database.sqlite" />
+
+<CopyCommand label="From a bind-mounted data dir" command="cp /path/to/npm/data/database.sqlite ./database.sqlite" />
+
+Upload that file in Pocket-Caddy. The API rejects anything that is not a SQLite 3 database (wrong magic header) or that lacks a `proxy_host` table.
+
+Acceptable extensions in the UI: `.sqlite`, `.db`.
+
+### Good to know
+
+- Prefer a **copy** of the live DB while NPM is stopped or briefly idle so the file is consistent.
+- You do **not** upload cert PEMs or the NPM UI export JSON for this flow - only the SQLite file.
+- The in-app hint about `/data/nginx/proxy_host` refers to NPM’s data layout / table name; the file you upload is still **`database.sqlite`**.
+
+## How import works
+
+1. Open **Sites** > **Import NPM** (route `/sites/import`).
+2. Drop or browse to `database.sqlite`.
+3. Pocket-Caddy runs a **dry-run preview**: parses the DB in memory, lists candidate sites, and marks hostnames that already exist.
+4. Adjust options, select which hosts to import, then click **Import N**.
+5. Pocket-Caddy creates the selected sites and updates Caddy. Apply any remaining pending changes if the bar appears.
+6. Open each imported site under **Manage** and fix upstream, TLS, or auth as needed.
+
+![NPM import preview with proxy, redirect, and Authentik mapping](/img/sites/sites-import-preview.png)
+
+### What is read from the database
+
+| NPM source | Becomes |
+| --- | --- |
+| `proxy_host` (not deleted) | One **Proxy** site per domain name in `domain_names` |
+| `redirection_host` (not deleted) | One **Redirect** site per domain name |
+| `stream` | Skipped (TCP/UDP streams not supported) |
+| `dead_host` | Skipped (404/dead hosts not supported) |
+| Soft-deleted rows (`is_deleted`) | Skipped |
+
+For each **proxy** host, Pocket-Caddy maps:
+
+| NPM field | Pocket-Caddy field |
+| --- | --- |
+| Domain names (JSON array) | **Hostname** (one site per name) |
+| Forward scheme / host / port | **Upstream** (`host:port` or `https://host:port`) |
+| Certificate present | **SSL certificate** on |
+| SSL forced | **Force SSL** (only if SSL is on) |
+| HSTS | **HSTS enabled** |
+| Allow websocket upgrade | **WebSockets support** |
+| Enabled | **Site enabled** |
+| Advanced config that looks like Authentik | Flagged for optional forward-auth mapping |
+| Access list | Warning only - not imported as auth |
+| Custom locations | Warning only - root upstream only |
+
+For each **redirection** host:
+
+| NPM field | Pocket-Caddy field |
+| --- | --- |
+| Domain names | **Hostname** |
+| Forward domain + scheme | **Target URL** |
+| Preserve path | **Preserve path & query** |
+| HTTP code (301/302/307/308) | **Status code** |
+| Certificate / SSL forced / enabled | Same SSL / Force SSL / enabled flags as proxy |
+
+Default auth for imported sites is **No authentication**, unless you map Authentik hosts (below).
+
+### Preview options
+
+| Option | Behavior |
+| --- | --- |
+| **Skip existing hostnames** | Hosts already in Pocket-Caddy stay in the table as `exists` and cannot be selected. Turn off only if you intend to overwrite via a later edit (import still skips duplicates when this is on). |
+| **Map Authentik forward auth** | Shown when advanced config looks like Authentik (`auth_request` / `outpost.goauthentik` / `X-authentik-*`). Converts those hosts to **Forward auth via caddy-security + Pocket ID** and can attach forwarded identity headers. |
+| **Auto-provision Pocket ID OIDC** | Only with Authentik mapping on. Matches an existing Pocket ID OIDC client by hostname/callback, or creates one and wires caddy-security. Off = import as `forward_auth` and finish OIDC later on each site. Requires Caddy built with `caddy-security`. |
+
+Use the preview checkboxes (or **Select importable** / **Clear**) to choose which hostnames to import. The summary line shows proxy count, redirect count, and total mapped sites.
+
+### After import
+
+- Imported sites show on **Sites** like any other proxy/redirect.
+- Sites that need OIDC still show as needing provisioning until you open **Manage** or re-import with auto-provision.
+- Warnings from the preview (streams, custom locations, access lists, Authentik) are informational - fix those cases manually.
+
+## Limitations
+
+- **NPM only** - not Traefik, Caddyfile, or other panel exports.
+- **SQLite only** - not a folder of proxy-host JSON files by themselves.
+- Streams and dead/404 hosts are not imported.
+- Custom locations / path-based upstreams are not imported (root forward target only).
+- NPM access lists are not turned into Pocket-Caddy auth modes.
+- Authentik mapping is heuristic from advanced nginx snippets; verify each host after import.
+- Always review TLS certificate mode and DNS after import - see **[Certificates](/docs/certs)** and **[DNS](/docs/dns)**.
+
+## What happens next
+
+- [Create or edit a site](/docs/sites/creating-a-site)
+- [Auth modes](/docs/sites/auth-modes)

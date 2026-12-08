@@ -25,26 +25,32 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          cache: yarn
+
+      - name: Enable Yarn
+        run: corepack enable && corepack prepare yarn@1.22.19 --activate
 
       # macOS lockfiles omit other-OS optional natives (npm/cli#4828).
       # Install Linux bindings needed by Rollup, Lightning CSS, and Tailwind.
       - name: Install
         run: |
-          npm install
-          npm install --no-save \
+          yarn install --frozen-lockfile
+          yarn add --ignore-workspace-root-check --no-lockfile \
             @rollup/rollup-linux-x64-gnu \
             lightningcss-linux-x64-gnu \
             @tailwindcss/oxide-linux-x64-gnu
 
+      - name: Lint
+        run: yarn lint
+
       - name: Test
-        run: npm test
+        run: yarn test
 
       - name: Build
-        run: npm run build
+        run: yarn build
 
   docker:
-    name: Build and publish
+    name: Build and publish (${{ matrix.id }})
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -52,16 +58,27 @@ jobs:
       packages: write
       attestations: write
       id-token: write
-    outputs:
-      image: ${{ steps.image.outputs.name }}
-      digest: ${{ steps.build.outputs.digest }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: app
+            context: .
+            file: ./Dockerfile
+            suffix: ""
+          - id: docs
+            context: ./docs
+            file: ./docs/Dockerfile
+            suffix: "-docs"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set image name (lowercase)
         id: image
-        run: echo "name=${REGISTRY}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+        run: |
+          base="${REGISTRY}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')"
+          echo "name=${base}${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -91,11 +108,11 @@ jobs:
         id: build
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: ./Dockerfile
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.id }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.id }}
           platforms: linux/amd64

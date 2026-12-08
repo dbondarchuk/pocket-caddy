@@ -1,27 +1,33 @@
 # syntax=docker/dockerfile:1
 
 FROM node:22-alpine AS deps
-RUN apk add --no-cache python3 make g++
+RUN apk add --no-cache python3 make g++ \
+  && corepack enable \
+  && corepack prepare yarn@1.22.19 --activate
 WORKDIR /app
-COPY package.json package-lock.json* ./
+COPY package.json yarn.lock ./
 COPY server/package.json ./server/
 COPY web/package.json ./web/
+COPY mocks/package.json ./mocks/
 COPY packages/eslint-config/package.json ./packages/eslint-config/
 # Alpine is musl — install linux-*-musl natives (mac lockfiles omit them).
-RUN npm install \
-  && npm install --no-save \
+RUN yarn install --frozen-lockfile \
+  && yarn add --ignore-workspace-root-check --no-lockfile \
     @rollup/rollup-linux-x64-musl \
     lightningcss-linux-x64-musl \
     @tailwindcss/oxide-linux-x64-musl
 
 FROM node:22-alpine AS build
-RUN apk add --no-cache python3 make g++
+RUN apk add --no-cache python3 make g++ \
+  && corepack enable \
+  && corepack prepare yarn@1.22.19 --activate
 WORKDIR /app
-# npm workspaces hoist into the root node_modules
+# yarn workspaces hoist into the root node_modules
 COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/package-lock.json ./package-lock.json
+COPY --from=deps /app/yarn.lock ./yarn.lock
 COPY . .
-RUN npm run build -w web && npm run build -w server
+RUN yarn workspace @pocket-caddy/web build \
+  && yarn workspace @pocket-caddy/server build
 
 FROM node:22-alpine AS runner
 # Base image already has user `node` (uid/gid 1000) — reuse it for bind mounts.

@@ -2,15 +2,15 @@ import type Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 
-export function backupDatabase(
+export async function backupDatabase(
   sqlite: Database.Database,
   dataDir: string,
-): { path: string; size: number } {
+): Promise<{ path: string; size: number }> {
   const backupDir = path.join(dataDir, "backups");
   fs.mkdirSync(backupDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dest = path.join(backupDir, `pocket-caddy-${stamp}.db`);
-  sqlite.backup(dest);
+  await sqlite.backup(dest);
   const size = fs.statSync(dest).size;
   return { path: dest, size };
 }

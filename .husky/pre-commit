@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
 set -e
 
-npm run lint
-npm run check-translations
+yarn lint
+yarn check-translations

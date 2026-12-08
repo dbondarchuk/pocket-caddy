@@ -1,5 +1,14 @@
 import type { PocketIdClient } from "../pocketid/client.js";
 
+/**
+ * Pocket ID OIDC logo helpers.
+ *
+ * The app chrome / favicon now use the pass-key mark under
+ * `web/public/pocket-caddy-icon.svg`. We intentionally do not push that mark
+ * to Pocket ID yet (no public CDN URL for the new brand). Call sites that
+ * provision the Pocket-Caddy OIDC client skip logos for now.
+ */
+
 /** Public CDN fallbacks (Pocket ID downloads these when applying logos). */
 export const POCKET_CADDY_ICON_LIGHT =
   "https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/caddy.svg";

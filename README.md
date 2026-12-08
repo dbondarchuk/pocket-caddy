@@ -2,9 +2,11 @@
 
 Self-hosted control plane for **Caddy**: manage reverse-proxy sites, TLS (including DNS-01), DNS provider credentials, and **Pocket ID** auth — over Caddy Remote Admin mTLS. No agent on the Caddy host.
 
+![Pocket-Caddy dashboard](docs/public/img/landing/dashboard.png)
+
 ## What you get
 
-- **Sites** — create, edit, import; host → upstream reverse proxies
+- **Sites** — create, edit, import; host → upstream reverse proxies with optional forward auth
 - **TLS** — ACME email + DNS-01 via configured providers (Cloudflare, Porkbun, Route53, DigitalOcean, Gandi, …)
 - **Auth** — plain proxy, app OIDC, or **forward auth** with caddy-security + Pocket ID (path include/exclude, root redirect, Authentik-style claim headers)
 - **Certs & config** — inspect served certificates; view/apply Caddy config snapshots
@@ -15,6 +17,8 @@ Browser → Pocket-Caddy (:8080) → Caddy Remote Admin (mTLS)
                                → Pocket ID (API / OIDC)
 ```
 
+Product guides (with screenshots) live in the Nextra docs app — see [docs/](docs/) (`yarn docs:dev`, port 3003).
+
 ## Stack
 
 | Piece  | Tech                               |
@@ -22,6 +26,7 @@ Browser → Pocket-Caddy (:8080) → Caddy Remote Admin (mTLS)
 | API    | Fastify + TypeScript               |
 | UI     | React + Vite + Tailwind            |
 | Data   | SQLite (`APP_DATA_DIR`)            |
+| Docs   | Next.js + Nextra (`docs/`)         |
 | Deploy | Single Docker image / Node process |
 
 ## Requirements
@@ -69,8 +74,7 @@ To build locally instead of pulling GHCR: `docker compose -f docker-compose.yml 
 | `APP_DATA_DIR`                                             | SQLite + backups (default `/data`)          |
 | `POCKET_CADDY_SECRET_KEY`                                  | Encrypts secrets at rest (min 16 chars)     |
 | `POCKET_CADDY_DOMAIN`                                      | Public URL of Pocket-Caddy (OIDC callbacks) |
-| `CADDY_ADMIN_URL`                                          | Initial Remote Admin URL (seed only)        |
-| `CADDY_CLIENT_CERT` / `CADDY_CLIENT_KEY` / `CADDY_CA_CERT` | mTLS PEMs or paths (seed only)              |
+| `CADDY_ADMIN_URL` / `CADDY_CLIENT_CERT` / `CADDY_CLIENT_KEY` / `CADDY_CA_CERT` | mTLS PEMs or paths (seed only)              |
 | `POCKET_ID_URL` / `POCKET_ID_API_KEY`                      | Initial Pocket ID (seed only)               |
 | `POCKET_CADDY_AUTH_ENABLED` / `POCKET_CADDY_AUTH_GROUP`    | Initial app auth policy (seed only)         |
 | `ACME_EMAIL`                                               | Let’s Encrypt contact (seed only)           |
@@ -85,6 +89,10 @@ Env values **seed SQLite only when a key was never saved**. UI-saved settings ar
 2. **Pocket ID** — connect an existing instance, or provision a reverse proxy for a new install. Do **not** put forward-auth in front of Pocket ID itself.
 3. **App auth** — optionally create a Pocket ID OIDC client named `Pocket-Caddy`, test login, then enable auth (fail-closed).
 
+![Setup wizard](docs/public/img/getting-started/onboarding-welcome.png)
+
+Step-by-step: [Getting started](docs/content/getting-started/index.md) (or `yarn docs:dev` → `/docs/getting-started`).
+
 ### Switch from IP to a public domain
 
 If you finished setup on a LAN IP and later want HTTPS on a DNS name:
@@ -95,6 +103,8 @@ If you finished setup on a LAN IP and later want HTTPS on a DNS name:
 4. Open the new URL, **Test Pocket ID login**, then re-enable auth if it was on.
 
 ## Sites & auth modes
+
+![Sites list](docs/public/img/sites/sites-list.png)
 
 | Mode           | Behavior                                                                               |
 | -------------- | -------------------------------------------------------------------------------------- |
@@ -117,8 +127,8 @@ If you finished setup on a LAN IP and later want HTTPS on a DNS name:
 
 ```bash
 cp .env.example .env
-npm install
-npm run dev          # API :8080 + Vite :5173
+yarn install
+yarn dev          # API :8080 + Vite :5173
 ```
 
 Use [http://localhost:5173](http://localhost:5173) for UI hot reload. In development, `:8080` redirects `/` to Vite so you don’t hit a stale `web/dist`.
@@ -128,9 +138,9 @@ Use [http://localhost:5173](http://localhost:5173) for UI hot reload. In develop
 Separate workspace app `@pocket-caddy/mocks` with its **own SQLite files** (not Pocket-Caddy’s DB):
 
 ```bash
-npm run mocks        # Caddy https://localhost:20221 + Pocket ID http://127.0.0.1:9090
-npm run dev:mocks    # mocks + API + Vite together
-npm run mocks:reset  # delete mocks/data/*.db (re-seed on next start)
+yarn mocks        # Caddy https://localhost:20221 + Pocket ID http://127.0.0.1:9090
+yarn dev:mocks    # mocks + API + Vite together
+yarn mocks:reset  # delete mocks/data/*.db (re-seed on next start)
 ```
 
 | Mock        | Default                                  | Persistence                                          |
@@ -142,17 +152,26 @@ On start, `mocks/data/env.snippet` is written for `.env` / Setup. See [`mocks/RE
 
 Auth login against a full OIDC IdP is not mocked — keep `POCKET_CADDY_AUTH_ENABLED=false` for UI/site flows.
 
+### Docs site
+
 ```bash
-npm test
-npm run build
-npm run lint
-npm run lint:fix
-npm run format
+yarn docs:install   # once
+yarn docs:dev       # http://localhost:3003
 ```
 
-Workspaces: `server`, `web`, `mocks`, `packages/eslint-config` (Prettier + ESLint, including blank-line / padding rule).
+Docker: `docker compose -f docs/docker-compose.yml up --build -d`.
 
-CI (`.github/workflows/docker-publish.yml`) runs tests + build, then publishes `ghcr.io/<owner>/<repo>` on pushes/tags (PRs build only).
+```bash
+yarn test
+yarn build
+yarn lint
+yarn lint:fix
+yarn format
+```
+
+Workspaces: `server`, `web`, `mocks`, `packages/eslint-config` (Prettier + ESLint, including blank-line / padding rule). Docs install separately under `docs/` (own lockfile) but is included in root `yarn lint`.
+
+CI (`.github/workflows/docker-publish.yml`) runs lint, tests, and app build with Yarn, then publishes `ghcr.io/<owner>/<repo>` and `ghcr.io/<owner>/<repo>-docs` on pushes/tags (PRs build only).
 
 ## Backup / restore
 

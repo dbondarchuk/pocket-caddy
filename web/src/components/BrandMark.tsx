@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-/** Caddy icon used for Pocket-Caddy chrome (sidebar, setup, favicon twin). */
+/** Pocket-Caddy mark (pass-key) for chrome — sidebar, setup, etc. */
 export function BrandMark({
   className,
   size = "md",
@@ -19,7 +19,16 @@ export function BrandMark({
       )}
       aria-hidden
     >
-      <img src="/caddy-icon.svg" alt="" className="size-[72%] object-contain" />
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 256 256"
+        className="size-[72%]"
+      >
+        <path
+          fill="#000"
+          d="M 84 20 L 172 20 A 64 64 0 0 1 236 84 L 236 90 A 16 16 0 0 1 220 106 L 186.99 106 A 13 13 0 0 1 176.73 100.98 A 44 44 0 1 0 176.73 155.02 A 13 13 0 0 1 186.99 150 L 220 150 A 16 16 0 0 1 236 166 L 236 172 A 64 64 0 0 1 172 236 L 84 236 A 64 64 0 0 1 20 172 L 20 84 A 64 64 0 0 1 84 20 Z"
+        />
+      </svg>
     </div>
   );
 }

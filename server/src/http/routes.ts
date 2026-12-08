@@ -14,10 +14,6 @@ import {
 } from "../auth/oidc.js";
 import { isSupportedLocale, SUPPORTED_LOCALES } from "../auth/userPrefs.js";
 import {
-  ensurePocketCaddyOidcLogos,
-  resolvePocketCaddyLogos,
-} from "../branding/pocketCaddyIcon.js";
-import {
   CERT_MODES,
   ensureTlsPolicyForMode,
   listTlsCertOptions,
@@ -859,14 +855,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
             ? [previousRedirect, redirectUri]
             : [redirectUri];
 
-          const logos = await resolvePocketCaddyLogos(pocket);
-
+          // Skip Pocket ID logos for now — app chrome uses the pass-key mark locally.
           const created = await pocket.createOidcClient({
             name: "Pocket-Caddy",
             callbackURLs: callbacks,
             launchURL: publicUrl,
-            logoUrl: logos.logoUrl,
-            darkLogoUrl: logos.darkLogoUrl,
             skipConsent: true,
           });
 
@@ -876,8 +869,6 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
             created.createdSecret?.secret ||
             (await pocket.createClientSecret(created.id)).secret;
         }
-
-        await ensurePocketCaddyOidcLogos(pocket, clientId);
 
         ctx.settings.setSecret("oidc_client_secret", secret);
         ctx.settings.patch({
@@ -997,13 +988,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         }
       }
     } else {
-      const logos = await resolvePocketCaddyLogos(pocket);
+      // Skip Pocket ID logos for now — app chrome uses the pass-key mark locally.
       const created = await pocket.createOidcClient({
         name: "Pocket-Caddy",
         callbackURLs: [redirectUri],
         launchURL,
-        logoUrl: logos.logoUrl,
-        darkLogoUrl: logos.darkLogoUrl,
         skipConsent: true,
       });
 
@@ -1012,9 +1001,6 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         created.createdSecret?.secret ||
         (await pocket.createClientSecret(created.id)).secret;
     }
-
-    // Fill in Caddy logos when the client has none (keeps custom logos intact).
-    await ensurePocketCaddyOidcLogos(pocket, clientId);
 
     if (body.groupId) {
       await pocket.updateAllowedGroups(clientId, [body.groupId]);
@@ -2070,7 +2056,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const dbPath = path.join(ctx.env.APP_DATA_DIR, "pocket-caddy.db");
     const sqlite = new Database(dbPath);
     try {
-      const result = backupDatabase(sqlite, ctx.env.APP_DATA_DIR);
+      const result = await backupDatabase(sqlite, ctx.env.APP_DATA_DIR);
       ctx.audit.record("db.backup", { size: result.size });
       return { ok: true, file: path.basename(result.path), size: result.size };
     } finally {

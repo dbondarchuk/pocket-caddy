@@ -1,0 +1,128 @@
+---
+description: Walk through Pocket-Caddy setup - connect Caddy mTLS, Pocket ID, and optional app auth.
+---
+
+# Onboarding
+
+Fresh installs open the setup wizard instead of the dashboard. Finish each step in order.
+
+![Setup wizard welcome step](/img/getting-started/onboarding-welcome.png)
+
+## Before you start
+
+- Pocket-Caddy is running and reachable from your browser.
+- A Caddy host you can configure (or one that already has Remote Admin mTLS).
+- For Pocket ID: an existing instance API key, or a plan to provision a reverse proxy for a new install.
+
+Pocket-Caddy never SSHs to Caddy and does not run an agent there. You paste credentials or apply bootstrap JSON yourself.
+
+## Connect Caddy
+
+1. Open the **Caddy** step.
+2. Choose **Existing** if Remote Admin is already set up, or **Bootstrap** for a clean install.
+3. Complete the path below, then continue when the connection test succeeds.
+
+![Caddy connection step](/img/getting-started/onboarding-caddy.png)
+
+### Existing credentials
+
+Use this when Caddy already listens for remote admin (default port **2021**) and you have a client identity allowed in `admin.remote.access_control`.
+
+Fill in:
+
+| Field | What it is |
+| --- | --- |
+| **Admin API URL** | `https://<admin-identity-hostname>:2021` (or your remote listen port). Must be reachable from the **Pocket-Caddy server**, not only your browser. Prefer a LAN DNS name or IP over `.local` if Node DNS fails. |
+| **Client certificate (PEM)** | The client cert whose public key is listed under Caddy's `admin.remote.access_control[].public_keys`. Paste the full `-----BEGIN CERTIFICATE-----` block. |
+| **Client private key (PEM)** | Private key that matches that client cert (`-----BEGIN PRIVATE KEY-----` / `BEGIN RSA PRIVATE KEY`). |
+| **CA certificate (optional)** | Trust anchor for Caddy's *server* (admin identity) certificate. Required when that identity uses Caddy's **internal** CA; leave empty if the admin cert is publicly trusted (Let's Encrypt). |
+
+Where those values usually come from:
+
+1. Whoever enabled Remote Admin created a client keypair and registered the client **public key** (base64 DER) in Caddy config.
+2. Keep the matching cert + key PEMs somewhere durable (password manager, secrets store, or the host that generated them). Pocket-Caddy only needs the PEM text - not the DER public key string from config.
+3. For the CA field with an internal admin identity, on the Caddy host export the local PKI root and paste it:
+
+<CopyCommand command="curl -s http://127.0.0.1:2019/pki/ca/local | jq -r .root_certificate" />
+
+Or, on a typical package install:
+
+<CopyCommand command="sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt" />
+
+4. Click **Test & continue**. A successful test saves the URL and secrets in Pocket-Caddy.
+
+### Bootstrap (new Remote Admin)
+
+Use **Bootstrap** when this Caddy host does not yet have remote admin mTLS for Pocket-Caddy.
+
+1. Enter **Admin identity hostname** - the DNS name (or LAN hostname) on Caddy's *admin server* certificate, and the host part of the Admin API URL. Examples: `caddy-admin.home.arpa`, `caddy.lan`. Avoid bare IPs; Caddy identity expects a hostname.
+2. Choose **Identity mode**:
+   - **Internal CA** - homelab / Tailscale / LAN (recommended to start). Caddy issues its own admin cert.
+   - **Public ACME** - public DNS name with Let's Encrypt. The identity hostname must resolve to this Caddy; set **ACME email**.
+3. Optionally set **ACME email** (required for Public ACME; optional for Internal CA, saved for later site TLS).
+4. Click **Generate bootstrap**. Pocket-Caddy creates a client cert/key, saves them for this install, and shows numbered host steps plus `bootstrap.json`.
+
+Apply the generated values on the **Caddy host**:
+
+1. **Keep the client cert/key** - already stored in Pocket-Caddy; download or back them up if you need copies elsewhere.
+2. **Build Caddy** with the modules you need (at least `caddy-security` and your DNS provider), for example with `xcaddy`.
+3. **Save `bootstrap.json`** from the UI onto the Caddy host (or merge `admin.identity` / `admin.remote` into an existing JSON config).
+4. **Apply the config**:
+
+<CopyCommand label="Caddy already running" command="caddy reload --config bootstrap.json" />
+
+<CopyCommand label="Caddy not running yet" command="caddy start --config bootstrap.json" />
+
+   Keep `admin.listen` on localhost; only the remote listener (default `:2021`) should be reachable from Pocket-Caddy.
+
+5. **Survive reboots** - ensure the process always loads a config that includes `admin.remote` (for example systemd `ExecStart=... caddy run --resume --environ --config /etc/caddy/bootstrap.json`). Confirm `:2021` is listening:
+
+<CopyCommand command="ss -lntp | grep 2021 || netstat -lntp | grep 2021" />
+
+And that remote admin is in the live config:
+
+<CopyCommand command="curl -s http://127.0.0.1:2019/config/admin" />
+
+6. **Firewall** the remote admin port so only the Pocket-Caddy host/network can reach it.
+7. **Internal CA only** - export Caddy's local CA root on the Caddy host and paste it into **Caddy server CA certificate** in the verify section. Without this, the test often fails with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`:
+
+<CopyCommand command="curl -s http://127.0.0.1:2019/pki/ca/local | jq -r .root_certificate" />
+
+Or:
+
+<CopyCommand command="sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt" />
+
+8. Confirm **Admin API URL** (prefilled as `https://<identity>:2021`; change to a LAN IP if DNS from the Pocket-Caddy server fails).
+9. Click **Test connection**. After it succeeds, continue.
+
+## Connect Pocket ID
+
+1. Open the **Pocket ID** step.
+2. Connect an existing instance with URL + API key, or follow the prompts to provision a reverse proxy for a new install.
+3. Do **not** put forward auth in front of Pocket ID itself.
+
+![Pocket ID connection step](/img/getting-started/onboarding-pocketid.png)
+
+## App auth
+
+1. Optionally create a Pocket ID OIDC client named **Pocket-Caddy**.
+2. Use **Test Pocket ID login**, then enable auth only after the test succeeds (fail-closed).
+
+![App auth step](/img/getting-started/onboarding-auth.png)
+
+## Done
+
+Skip auth or finish after a test login. You land on the **Dashboard** with Caddy status, site count, and recent activity.
+
+![Dashboard after setup](/img/getting-started/onboarding-complete.png)
+
+### Good to know
+
+- If you finished setup on a LAN IP and later want HTTPS on a DNS name, use **Settings > Public domain** - see **[Settings](/docs/settings)**.
+- Env seeds do not overwrite UI-saved settings.
+- Client cert/key from bootstrap are saved on the Pocket-Caddy server and survive page reloads; back them up if you rebuild the data directory.
+
+## What happens next
+
+- [Create a site](/docs/sites/creating-a-site)
+- [Configure DNS providers](/docs/dns)

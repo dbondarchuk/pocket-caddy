@@ -1,0 +1,25 @@
+---
+description: Run local Caddy Admin and Pocket ID mocks for Pocket-Caddy development without real infrastructure.
+---
+
+# Local mocks
+
+For UI and API work without a real Caddy or Pocket ID, use the `@pocket-caddy/mocks` workspace. It keeps **its own** SQLite files under `mocks/data/` (not Pocket-Caddy's DB).
+
+## Run
+
+<CopyCommand command={`npm run mocks        # Caddy Admin + Pocket ID
+npm run dev:mocks    # mocks + API + Vite together
+npm run mocks:reset  # delete mocks/data/*.db (re-seed on next start)`} />
+
+| Mock | Default | Persistence |
+| --- | --- | --- |
+| Caddy Admin | `https://localhost:20221` | `mocks/data/caddy.db` + mTLS under `mocks/data/tls/` |
+| Pocket ID | `http://127.0.0.1:9090` (`dev-mock-key`) | `mocks/data/pocketid.db` |
+
+On start, `mocks/data/env.snippet` is written for `.env` / Setup. See [`mocks/README.md`](https://github.com/dbondarchuk/pocket-caddy/blob/main/mocks/README.md).
+
+### Good to know
+
+- Full OIDC login against a real IdP is not mocked - keep `POCKET_CADDY_AUTH_ENABLED=false` for UI and site flows.
+- `mocks:reset` does not touch Pocket-Caddy's own `./data` database.
