@@ -20,7 +20,7 @@ Certificates are chosen on the site form - see **[Create or edit a site](/docs/s
 | Challenge | When to use |
 | --- | --- |
 | **DNS-01** | Homelab / private networks; required for wildcards. Pick a provider under **[DNS](/docs/dns)**. |
-| **HTTP-01** | Public hosts with port 80 reachable by the CA. Relies on Caddy automatic HTTPS for new host certs. |
+| **HTTP-01** | Public hosts with port 80 reachable by the CA. Writes a per-host ACME policy with HTTP enabled and replaces any prior DNS-01 policy for that host. |
 
 Optional **ACME email** on the site form overrides the default from **[Settings](/docs/settings)** for that issuance only.
 

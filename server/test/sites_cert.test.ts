@@ -192,13 +192,43 @@ describe("SitesService certificate updates", () => {
     ]);
   });
 
-  it("HTTP-01 new_host (no dnsProvider) does not invent a per-host TLS policy", async () => {
+  it("HTTP-01 new_host replaces a DNS-01 host policy and keeps ACME email", async () => {
     const { dir, db, sqlite } = tempDb();
     temps.push({ sqlite, dir });
     seedSite(db);
 
     const config = upsertHostRoute(
-      { apps: { tls: { automation: { policies: [] } } } },
+      {
+        apps: {
+          tls: {
+            automation: {
+              policies: [
+                {
+                  "@id": "pocket-caddy-host-grafana-example-com",
+                  subjects: ["grafana.example.com"],
+                  issuers: [
+                    {
+                      module: "acme",
+                      email: "old@example.com",
+                      challenges: {
+                        dns: {
+                          provider: {
+                            name: "porkbun",
+                            api_key: "k",
+                            api_secret_key: "s",
+                          },
+                        },
+                        http: { disabled: true },
+                        "tls-alpn": { disabled: true },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
       {
         id: "site_grafana",
         hostname: "grafana.example.com",
@@ -221,7 +251,22 @@ describe("SitesService certificate updates", () => {
       },
     });
 
-    expect(tlsPolicies(getLive())).toHaveLength(0);
+    const policies = tlsPolicies(getLive()) as Array<{
+      subjects?: string[];
+      issuers?: Array<{
+        email?: string;
+        challenges?: { dns?: unknown; http?: { disabled?: boolean } };
+      }>;
+    }>;
+
+    expect(policies).toHaveLength(1);
+    expect(policies[0]?.subjects).toEqual(["grafana.example.com"]);
+    expect(policies[0]?.issuers?.[0]?.email).toBe("certs@example.com");
+    expect(policies[0]?.issuers?.[0]?.challenges?.dns).toBeUndefined();
+    expect(policies[0]?.issuers?.[0]?.challenges?.http?.disabled).not.toBe(
+      true,
+    );
+
     expect(sites.getMeta("site_grafana")?.certMode).toBe("new_host");
   });
 });

@@ -160,7 +160,7 @@ describe("ensureTlsPolicyForMode", () => {
     );
   });
 
-  it("leaves config unchanged for new_host without DNS provider (HTTP-01 / automatic HTTPS)", () => {
+  it("writes an HTTP-01 host policy (no DNS challenges) for new_host without DNS provider", () => {
     const config = configWithPolicies([]);
     const result = ensureTlsPolicyForMode(config, {
       hostname: "caddy.example.com",
@@ -168,17 +168,101 @@ describe("ensureTlsPolicyForMode", () => {
       email: "override@example.com",
     });
 
-    expect(result.changed).toBe(false);
+    expect(result.changed).toBe(true);
     expect(result.subjects).toEqual(["caddy.example.com"]);
 
-    const policies =
-      (
-        result.config.apps as {
-          tls?: { automation?: { policies?: unknown[] } };
-        }
-      ).tls?.automation?.policies ?? [];
+    const policies = (
+      result.config.apps as {
+        tls: {
+          automation: {
+            policies: Array<{
+              subjects?: string[];
+              issuers?: Array<{
+                email?: string;
+                challenges?: { http?: { disabled?: boolean } };
+              }>;
+            }>;
+          };
+        };
+      }
+    ).tls.automation.policies;
 
-    expect(policies).toHaveLength(0);
+    expect(policies).toHaveLength(1);
+    expect(policies[0]?.subjects).toEqual(["caddy.example.com"]);
+    expect(policies[0]?.issuers?.[0]?.email).toBe("override@example.com");
+    expect(policies[0]?.issuers?.[0]?.challenges?.http?.disabled).not.toBe(
+      true,
+    );
+  });
+
+  it("replaces an existing DNS-01 host policy when applying HTTP-01 new_host", () => {
+    const config = configWithPolicies([
+      {
+        subjects: ["id.example.com"],
+        // stale DNS-01 shape — ensureTlsPolicyForMode only needs subjects for overlap
+      },
+    ]);
+
+    // Seed a real DNS-01 issuer so we can assert HTTP is no longer disabled.
+    const apps = config.apps as {
+      tls: {
+        automation: {
+          policies: Array<Record<string, unknown>>;
+        };
+      };
+    };
+
+    apps.tls.automation.policies[0] = {
+      "@id": "pocket-caddy-host-id-example-com",
+      subjects: ["id.example.com"],
+      issuers: [
+        {
+          module: "acme",
+          email: "old@example.com",
+          challenges: {
+            dns: { provider: dnsProvider },
+            http: { disabled: true },
+            "tls-alpn": { disabled: true },
+          },
+        },
+      ],
+    };
+
+    const result = ensureTlsPolicyForMode(config, {
+      hostname: "id.example.com",
+      mode: "new_host",
+      dnsProvider: null,
+      email: "http@example.com",
+    });
+
+    expect(result.changed).toBe(true);
+
+    const policies = (
+      result.config.apps as {
+        tls: {
+          automation: {
+            policies: Array<{
+              subjects?: string[];
+              issuers?: Array<{
+                email?: string;
+                challenges?: {
+                  dns?: unknown;
+                  http?: { disabled?: boolean };
+                };
+              }>;
+            }>;
+          };
+        };
+      }
+    ).tls.automation.policies;
+
+    expect(policies).toHaveLength(1);
+    expect(policies[0]?.subjects).toEqual(["id.example.com"]);
+    expect(policies[0]?.issuers?.[0]?.email).toBe("http@example.com");
+    expect(policies[0]?.issuers?.[0]?.challenges?.dns).toBeUndefined();
+    expect(policies[0]?.issuers?.[0]?.challenges?.http?.disabled).not.toBe(
+      true,
+    );
   });
 
   it("stores ACME email override on the DNS-01 issuer for new_host", () => {

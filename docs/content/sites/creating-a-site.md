@@ -153,7 +153,7 @@ Shown when you pick a **New** mode:
 4. For a new cert, pick challenge / DNS provider / optional email.
 5. Click **Apply certificate**.
 
-Without a DNS provider saved, **New wildcard** stays disabled. HTTP-01 new-host relies on Caddy automatic HTTPS (no per-host DNS-01 policy is written).
+Without a DNS provider saved, **New wildcard** stays disabled. HTTP-01 new-host writes a per-host ACME policy without DNS challenges (HTTP stays enabled) and replaces any older DNS-01 policy for that hostname.
 
 ## What happens next
 

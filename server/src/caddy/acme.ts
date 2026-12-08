@@ -263,7 +263,8 @@ function subjectsOverlap(a: string[], b: string[]): boolean {
 }
 
 /**
- * Attach / replace a TLS automation policy for the given subjects using DNS-01.
+ * Attach / replace a TLS automation policy for the given subjects.
+ * Pass dnsProvider for DNS-01 (HTTP/TLS-ALPN disabled); omit it for HTTP-01.
  * Existing policies that cover any of the same subjects are removed first.
  */
 export function mergeTlsSubjectsPolicy(
@@ -438,19 +439,16 @@ export function ensureTlsPolicyForMode(
     return { config: next, mode: opts.mode, subjects, changed: true };
   }
 
-  // new_host
+  // new_host — DNS-01 when a provider is set; otherwise HTTP-01 (ACME with
+  // no challenge overrides). Always merge so an older DNS-01 policy that
+  // disabled HTTP for this host is replaced, not left in place.
   const subjects = [hostname];
-  if (opts.dnsProvider) {
-    const next = mergeTlsSubjectsPolicy(config, {
-      subjects,
-      dnsProvider: opts.dnsProvider,
-      email: opts.email,
-      policyId: `pocket-caddy-host-${hostname.replace(/\./g, "-")}`,
-    });
+  const next = mergeTlsSubjectsPolicy(config, {
+    subjects,
+    dnsProvider: opts.dnsProvider ?? null,
+    email: opts.email,
+    policyId: `pocket-caddy-host-${hostname.replace(/\./g, "-")}`,
+  });
 
-    return { config: next, mode: opts.mode, subjects, changed: true };
-  }
-
-  // No per-host DNS-01 policy — rely on Caddy automatic HTTPS / global default.
-  return { config, mode: opts.mode, subjects, changed: false };
+  return { config: next, mode: opts.mode, subjects, changed: true };
 }
