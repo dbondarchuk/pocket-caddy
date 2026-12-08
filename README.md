@@ -159,7 +159,7 @@ yarn docs:install   # once
 yarn docs:dev       # http://localhost:3003
 ```
 
-Docker: `docker compose -f docs/docker-compose.yml up --build -d`.
+Docker (server): `docker compose -f docs/docker-compose.yml up -d` → `ghcr.io/dbondarchuk/pocket-caddy-docs`.
 
 ```bash
 yarn test

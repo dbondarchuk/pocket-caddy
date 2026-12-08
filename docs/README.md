@@ -22,15 +22,27 @@ yarn docs
 yarn docs:dev
 ```
 
-## Docker
+## Docker (server)
+
+Pull the published image (same tags as the app: `latest`, `main`, semver, `sha-…`):
 
 ```bash
-docker compose -f docs/docker-compose.yml up --build -d
+# from repo root, or copy docs/docker-compose.yml onto the host
+docker compose -f docs/docker-compose.yml pull
+docker compose -f docs/docker-compose.yml up -d
 ```
 
-Serves the production build on port `3003` (override with `DOCS_PORT`).
+Serves on port `3003` (override with `DOCS_PORT`). Tag override: `DOCS_TAG=main`.
 
-CI publishes `ghcr.io/<owner>/<repo>-docs` (same tags as the app image). Pull that image instead of building locally when you want the released docs site.
+Behind Caddy, proxy to the container and skip publishing the host port if you use a Docker network:
+
+```yaml
+# example snippet — join your reverse-proxy network instead of ports:
+# networks: [proxy]
+# expose: ["3003"]
+```
+
+Local image build (dev only): `docker build -t pocket-caddy-docs:local ./docs`.
 
 ## Content
 

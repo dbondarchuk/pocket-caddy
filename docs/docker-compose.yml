@@ -1,13 +1,14 @@
 services:
-  docs:
-    build: .
-    # Local default; CI publishes ghcr.io/<owner>/<repo>-docs
-    image: ${DOCS_IMAGE:-pocket-caddy-docs:local}
+  pocket-caddy-docs:
+    image: ghcr.io/dbondarchuk/pocket-caddy-docs:${DOCS_TAG:-latest}
     container_name: pocket-caddy-docs
     restart: unless-stopped
     ports:
       - "${DOCS_PORT:-3003}:3003"
     environment:
+      NODE_ENV: production
+      PORT: "3003"
+      HOSTNAME: 0.0.0.0
       TZ: ${TZ:-UTC}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3003/health"]

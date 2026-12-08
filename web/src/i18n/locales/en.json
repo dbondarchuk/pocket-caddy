@@ -82,7 +82,26 @@
   "certMode": {
     "label": "TLS certificate",
     "hintWithDns": "Wildcards need DNS-01. Existing modes reuse Caddy automation policies (no new ACME).",
-    "hintNoDns": "Save a DNS provider under DNS to enable new wildcard certificates."
+    "hintNoDns": "Save a DNS provider under DNS to enable new wildcard certificates.",
+    "challenge": "ACME challenge",
+    "challengeHint": "DNS-01 works on private networks. HTTP-01 needs port 80 reachable by the CA.",
+    "challengeWildcardHint": "Wildcard certificates require DNS-01.",
+    "challengeDns": "DNS-01 (recommended)",
+    "challengeHttp": "HTTP-01",
+    "dnsProvider": "DNS provider",
+    "dnsProviderHint": "Saved under DNS. Auto picks the applied provider, else the first configured one.",
+    "dnsAuto": "Auto (applied / first configured)",
+    "dnsNoneConfigured": "No DNS provider configured — open DNS first",
+    "dnsApplied": "(applied)",
+    "dnsModuleMissing": "— module missing in Caddy",
+    "acmeEmail": "ACME email (optional override)",
+    "acmeEmailHint": "Leave empty to use the email from Settings.",
+    "acmeEmailPlaceholder": "admin@example.com",
+    "cardTitle": "TLS certificate",
+    "cardHint": "Issue or attach a certificate without saving other site fields.",
+    "apply": "Apply certificate",
+    "applied": "Certificate settings applied",
+    "currentMode": "Stored mode: {{mode}}"
   },
   "oidcSelect": {
     "label": "OIDC client",

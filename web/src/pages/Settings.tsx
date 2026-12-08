@@ -390,6 +390,7 @@ export function SettingsPage() {
             hostname={publicHostname}
             value={certModeValue}
             onChange={setCertModeValue}
+            showIssueOptions={false}
           />
           {!settings.acmeEmail?.trim() ? (
             <Alert>

@@ -24,7 +24,8 @@ Sites are either a **Proxy** (reverse proxy to an upstream) or a **Redirect** (H
 1. Open **Sites** and click a host (or **Manage**).
 2. Change any fields, then **Save**. Unsaved edits show a bar at the bottom with **Discard** / **Save**.
 3. **Apply** pending changes when prompted.
-4. To remove the site, type the hostname under **Danger zone** and click **Delete site**.
+4. TLS certificate changes use a separate **TLS certificate** card and **Apply certificate** - they are not part of Save (see [TLS certificate](#tls-certificate)).
+5. To remove the site, type the hostname under **Danger zone** and click **Delete site**.
 
 Edit keeps the hostname open in the header and links out to `https://<hostname>`.
 
@@ -49,11 +50,11 @@ Use **Proxy** when Caddy should reverse-proxy to an internal app.
 | **Hostname** | Public hostname clients use (for example `grafana.home.arpa`). |
 | **Upstream** | Scheme (`http` / `https`) plus internal `host:port` (or URL). The scheme is used for TLS to the upstream. |
 | **Site enabled** | When off, Caddy responds with **503** for this hostname. |
-| **SSL certificate** | Automatic HTTPS / ACME for this hostname. |
+| **SSL certificate** | When on, Caddy serves HTTPS for this hostname. |
 | **Force SSL** | Redirect HTTP to HTTPS for this hostname. |
 | **HSTS enabled** | Send `Strict-Transport-Security` (requires **Force SSL**). |
 | **WebSockets support** | Allow WebSocket upgrades through the reverse proxy. |
-| **TLS certificate** | How the cert is obtained (see [TLS certificate](#tls-certificate)). Only shown when **SSL certificate** is on. |
+| **TLS certificate** | On **create**, shown in this card when SSL is on. On **edit**, lives in its own card with **Apply certificate** (see [TLS certificate](#tls-certificate)). |
 
 ### Advanced (proxy only)
 
@@ -110,20 +111,49 @@ Use **Redirect** when the hostname should send browsers to another URL (old name
 | **Status code** | `301` Permanent, `302` Found, `307` Temporary, or `308` Permanent. |
 | **Site enabled** | When off, Caddy responds with **503** for this hostname. |
 | **SSL certificate** / **Force SSL** / **HSTS** | Same meaning as for proxy sites. |
-| **TLS certificate** | Same options as for proxy (when SSL is on). |
+| **TLS certificate** | Same options as for proxy (when SSL is on). On edit, use the separate TLS card. |
 
 ## TLS certificate
 
-Shown when **SSL certificate** is enabled.
+Controls how Caddy obtains or reuses an ACME certificate for the hostname. Shown when **SSL certificate** is on.
+
+### Create vs edit
+
+| Context | Where it lives | How it applies |
+| --- | --- | --- |
+| **Create site** | Under Site details with the SSL switches | Sent with **Create site** |
+| **Edit site** | Own **TLS certificate** card (below Site details) | **Apply certificate** only - Save does not change TLS policy |
+
+On edit, if Caddy already has an automation policy covering the host, the picker prefers that **Existing** option instead of always defaulting to **New certificate**.
+
+### Modes
 
 | Option | Description |
 | --- | --- |
 | **New certificate for this host** | Issue a new ACME cert for the hostname. |
 | **Existing certificate for this host** | Reuse a Caddy automation policy that already lists this hostname. |
-| **New wildcard for this domain** | Issue `*.domain` (needs a DNS-01 provider under **DNS**). |
+| **New wildcard for this domain** | Issue apex + `*.apex` (always DNS-01; needs a provider under **DNS**). |
 | **Existing wildcard** | Reuse an existing wildcard automation policy that covers this host. |
 
-Without a DNS provider saved, new wildcard options stay disabled.
+### New certificate options
+
+Shown when you pick a **New** mode:
+
+| Field | Description |
+| --- | --- |
+| **ACME challenge** | **DNS-01** (recommended for homelab / private networks) or **HTTP-01** (needs port 80 reachable by the CA). Wildcards force DNS-01. |
+| **DNS provider** | When challenge is DNS-01: **Auto** (applied / first configured), or a specific provider saved under **[DNS](/docs/dns)**. |
+| **ACME email (optional override)** | Leave empty to use the email from **[Settings](/docs/settings)** Application. |
+
+### Typical edit flow
+
+1. Turn on **SSL certificate** under Site details if needed, then **Save**.
+2. Open the **TLS certificate** card.
+3. Choose mode (or keep the existing policy if shown).
+4. For a new cert, pick challenge / DNS provider / optional email.
+5. Click **Apply certificate**.
+
+Without a DNS provider saved, **New wildcard** stays disabled. HTTP-01 new-host relies on Caddy automatic HTTPS (no per-host DNS-01 policy is written).
 
 ## What happens next
 
@@ -136,3 +166,4 @@ Without a DNS provider saved, new wildcard options stay disabled.
 - Changing **Kind** between proxy and redirect clears kind-specific fields (upstream vs target URL).
 - OIDC client secrets are shown once after create/update when Pocket-Caddy bootstraps the client - copy them immediately.
 - Env-seeded settings do not overwrite values you save in the UI.
+- Saving other site fields does not re-issue or flip TLS certificates - use **Apply certificate** for that.

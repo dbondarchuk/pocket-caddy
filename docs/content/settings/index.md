@@ -57,7 +57,7 @@ Use this when you finished setup on an IP or local URL and want HTTPS on a real 
 | **Public hostname** | DNS name browsers will use (for example `pocket-caddy.home.arpa`). |
 | **App upstream** | Where Caddy reaches the Pocket-Caddy process (`host:port` or URL). Often `host.docker.internal:8080` or a LAN IP. |
 | **DNS provider (for TLS)** | **Auto** (saved DNS provider, else HTTP-01), **None** (HTTP-01 / automatic HTTPS), or a configured provider from **DNS**. Homelab setups usually want DNS-01. |
-| **TLS certificate** | Same cert modes as sites: new host cert, existing host policy, new/existing wildcard (wildcards need DNS-01). |
+| **TLS certificate** | Cert mode for the Pocket-Caddy public hostname (new / existing host or wildcard). Per-site challenge and email override live on the site form - see **[Create or edit a site](/docs/sites/creating-a-site#tls-certificate)**. |
 
 ### Typical flow
 

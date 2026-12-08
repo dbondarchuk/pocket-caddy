@@ -1,6 +1,7 @@
 import {
   CertModeSelect,
   defaultCertModeValue,
+  dnsProviderIdForApi,
   type CertModeValue,
 } from "@/components/CertModeSelect";
 import { GroupTagsInput, type PocketGroup } from "@/components/GroupTagsInput";
@@ -73,6 +74,8 @@ export function SiteCreatePage() {
   const [certModeValue, setCertModeValue] =
     useState<CertModeValue>(defaultCertModeValue);
 
+  const [defaultAcmeEmail, setDefaultAcmeEmail] = useState("");
+
   const [authMode, setAuthMode] = useState<
     "none" | "app_oidc" | "forward_auth"
   >("none");
@@ -95,6 +98,10 @@ export function SiteCreatePage() {
     api<PocketGroup[]>("/api/pocketid/groups")
       .then((list) => setGroups(Array.isArray(list) ? list : []))
       .catch(() => undefined);
+
+    api<{ acmeEmail?: string }>("/api/settings")
+      .then((s) => setDefaultAcmeEmail(s.acmeEmail?.trim() || ""))
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -112,6 +119,10 @@ export function SiteCreatePage() {
     setError(null);
     setCreatedSecret(null);
     try {
+      const dnsProviderId = flags.sslEnabled
+        ? dnsProviderIdForApi(certModeValue)
+        : undefined;
+
       const result = await api<{
         siteId: string;
         oidcClientSecret?: string | null;
@@ -156,6 +167,10 @@ export function SiteCreatePage() {
                   ? {
                       certMode: certModeValue.certMode,
                       certSubjects: certModeValue.certSubjects,
+                      ...(dnsProviderId !== undefined ? { dnsProviderId } : {}),
+                      ...(certModeValue.acmeEmail.trim()
+                        ? { acmeEmail: certModeValue.acmeEmail.trim() }
+                        : {}),
                     }
                   : {}),
               },
@@ -325,6 +340,7 @@ export function SiteCreatePage() {
               hostname={hostname}
               value={certModeValue}
               onChange={setCertModeValue}
+              defaultAcmeEmail={defaultAcmeEmail}
             />
           ) : null}
 

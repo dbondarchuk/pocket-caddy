@@ -1450,6 +1450,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         certMode: certModeSchema.optional(),
         certSubjects: z.array(z.string()).optional(),
         dnsProviderId: z.string().optional(),
+        /** Optional ACME email override for this site’s new certificate */
+        acmeEmail: z.string().email().or(z.literal("")).optional(),
       })
       .superRefine((val, ctx) => {
         if (val.kind === "redirect") {
@@ -1486,9 +1488,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
     let dnsProvider: Record<string, unknown> | null = null;
     try {
+      // Explicit "none" → HTTP-01; omitted id → auto DNS if configured.
       dnsProvider = resolveDnsProviderConfig(ctx, {
         dnsProviderId: body.dnsProviderId,
-        auto: true,
+        auto: body.dnsProviderId === undefined,
       }).dnsProviderConfig;
     } catch (err) {
       caddy.close();
@@ -1499,6 +1502,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
     try {
       const pocket = createPocketIdFromSettings(ctx.settings);
+      const acmeEmail =
+        body.acmeEmail?.trim() || ctx.settings.getAll().acmeEmail || null;
+
       const result = await ctx.sites.createSite({
         caddy,
         pocketId: pocket,
@@ -1507,7 +1513,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         input: {
           ...body,
           dnsProvider,
-          acmeEmail: ctx.settings.getAll().acmeEmail,
+          acmeEmail,
         },
         actor: req.sessionUser?.email ?? undefined,
       });
@@ -1599,6 +1605,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         certMode: certModeSchema.optional(),
         certSubjects: z.array(z.string()).optional(),
         dnsProviderId: z.string().optional(),
+        acmeEmail: z.string().email().or(z.literal("")).optional(),
       })
       .parse(req.body ?? {});
 
@@ -1617,11 +1624,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
 
     let dnsProvider: Record<string, unknown> | null | undefined;
-    if (body.dnsProviderId !== undefined || body.certMode) {
+    let acmeEmail: string | null | undefined;
+    if (body.certMode !== undefined) {
       try {
         dnsProvider = resolveDnsProviderConfig(ctx, {
           dnsProviderId: body.dnsProviderId,
-          auto: true,
+          auto: body.dnsProviderId === undefined,
         }).dnsProviderConfig;
       } catch (err) {
         caddy.close();
@@ -1629,6 +1637,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           error: err instanceof Error ? err.message : String(err),
         });
       }
+
+      acmeEmail =
+        body.acmeEmail?.trim() || ctx.settings.getAll().acmeEmail || null;
     }
 
     try {
@@ -1638,12 +1649,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         siteId: id,
         input: {
           ...body,
-          ...(dnsProvider !== undefined
-            ? {
-                dnsProvider,
-                acmeEmail: ctx.settings.getAll().acmeEmail,
-              }
-            : {}),
+          ...(dnsProvider !== undefined ? { dnsProvider, acmeEmail } : {}),
         },
         pocketId: pocket,
         pocketIdIssuer: ctx.settings.getAll().pocketIdUrl,

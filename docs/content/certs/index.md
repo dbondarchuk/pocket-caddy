@@ -1,5 +1,5 @@
 ---
-description: Inspect certificates Caddy is serving and how Pocket-Caddy surfaces TLS status.
+description: Inspect certificates Caddy is serving and how Pocket-Caddy issues or attaches site TLS.
 ---
 
 # Certificates
@@ -10,7 +10,21 @@ The **Certificates** page inspects **served** certificates (TLS handshake and au
 
 Use it to confirm hosts present a certificate after you apply site TLS settings and DNS-01 providers.
 
+## Issuing or attaching a cert
+
+Certificates are chosen on the site form - see **[Create or edit a site](/docs/sites/creating-a-site#tls-certificate)**.
+
+- On **create**, TLS mode, ACME challenge (DNS-01 or HTTP-01), DNS provider, and optional email override go out with **Create site**.
+- On **edit**, use the **TLS certificate** card and **Apply certificate**. Routine **Save** does not change TLS policy. If a covering automation policy already exists, the UI prefers that **Existing** option.
+
+| Challenge | When to use |
+| --- | --- |
+| **DNS-01** | Homelab / private networks; required for wildcards. Pick a provider under **[DNS](/docs/dns)**. |
+| **HTTP-01** | Public hosts with port 80 reachable by the CA. Relies on Caddy automatic HTTPS for new host certs. |
+
+Optional **ACME email** on the site form overrides the default from **[Settings](/docs/settings)** for that issuance only.
+
 ### Good to know
 
 - Module detection for DNS / security depends on the Admin API `/modules` endpoint (status may be `unknown`).
-- Configure ACME email under **[Settings](/docs/settings)** and DNS credentials under **[DNS](/docs/dns)**.
+- Configure ACME email under **[Settings](/docs/settings)** and DNS credentials under **[DNS](/docs/dns)** before issuing wildcards or DNS-01 host certs.

@@ -1,6 +1,7 @@
 import {
   CertModeSelect,
   defaultCertModeValue,
+  dnsProviderIdForApi,
   type CertMode,
   type CertModeValue,
 } from "@/components/CertModeSelect";
@@ -94,8 +95,24 @@ type SiteDraft = {
   rootRedirect: string;
   customHeaders: HeaderPair[];
   flags: SiteProxyFlags;
-  certModeValue: CertModeValue;
 };
+
+function certValueFromMeta(meta: SiteMeta): CertModeValue {
+  const certMode = meta.certMode || "new_host";
+  const certSubjects = Array.isArray(meta.certSubjects)
+    ? meta.certSubjects
+    : [];
+
+  return {
+    ...defaultCertModeValue,
+    certMode,
+    certSubjects,
+    optionId:
+      certMode === "existing_host" || certMode === "existing_wildcard"
+        ? `${certMode}:0`
+        : certMode,
+  };
+}
 
 function normalizeDraft(d: SiteDraft): string {
   return JSON.stringify({
@@ -118,16 +135,11 @@ function normalizeDraft(d: SiteDraft): string {
     rootRedirect: d.rootRedirect.trim(),
     customHeaders: compactHeaderPairs(d.customHeaders),
     flags: d.flags,
-    certModeValue: d.certModeValue,
   });
 }
 
 function draftFromMeta(meta: SiteMeta): SiteDraft {
   const status = meta.redirectStatusCode;
-  const certMode = meta.certMode || "new_host";
-  const certSubjects = Array.isArray(meta.certSubjects)
-    ? meta.certSubjects
-    : [];
 
   return {
     hostname: meta.hostname,
@@ -158,15 +170,6 @@ function draftFromMeta(meta: SiteMeta): SiteDraft {
       hsts: Boolean(meta.hsts),
       websockets: meta.websockets !== false,
     },
-    certModeValue: {
-      ...defaultCertModeValue,
-      certMode,
-      certSubjects,
-      optionId:
-        certMode === "existing_host" || certMode === "existing_wildcard"
-          ? `${certMode}:0`
-          : certMode,
-    },
   };
 }
 
@@ -185,6 +188,14 @@ export function SiteEditPage() {
   const [initialAuthMode, setInitialAuthMode] = useState<AuthMode>("none");
   const [baseline, setBaseline] = useState<SiteDraft | null>(null);
   const [draft, setDraft] = useState<SiteDraft | null>(null);
+  const [certModeValue, setCertModeValue] =
+    useState<CertModeValue>(defaultCertModeValue);
+
+  const [storedCertMode, setStoredCertMode] = useState<CertMode>("new_host");
+  const [defaultAcmeEmail, setDefaultAcmeEmail] = useState("");
+  const [certBusy, setCertBusy] = useState(false);
+  const [certMessage, setCertMessage] = useState<string | null>(null);
+  const [certError, setCertError] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [hostnameCopied, setHostnameCopied] = useState(false);
@@ -200,6 +211,10 @@ export function SiteEditPage() {
     api<PocketGroup[]>("/api/pocketid/groups")
       .then((list) => setGroups(Array.isArray(list) ? list : []))
       .catch(() => undefined);
+
+    api<{ acmeEmail?: string }>("/api/settings")
+      .then((s) => setDefaultAcmeEmail(s.acmeEmail?.trim() || ""))
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -211,10 +226,14 @@ export function SiteEditPage() {
         const next = draftFromMeta(meta);
         setBaseline(next);
         setDraft(next);
+        setCertModeValue(certValueFromMeta(meta));
+        setStoredCertMode(meta.certMode || "new_host");
         setPocketIdClientId(meta.pocketIdClientId);
         setInitialAuthMode(meta.authMode || "none");
         setError(null);
         setMessage(null);
+        setCertError(null);
+        setCertMessage(null);
         setCreatedSecret(null);
       })
       .catch((e: Error) => setError(e.message))
@@ -241,15 +260,63 @@ export function SiteEditPage() {
       allowedGroups: [...baseline.allowedGroups],
       oidcCallbacks: [...baseline.oidcCallbacks],
       flags: { ...baseline.flags },
-      certModeValue: {
-        ...baseline.certModeValue,
-        certSubjects: [...baseline.certModeValue.certSubjects],
-      },
     });
 
     setError(null);
     setMessage(null);
     setCreatedSecret(null);
+  }
+
+  async function applyCertificate() {
+    if (!id || !draft) return;
+
+    setCertBusy(true);
+    setCertError(null);
+    setCertMessage(null);
+    try {
+      const dnsProviderId = dnsProviderIdForApi(certModeValue);
+      const result = await api<{ meta?: SiteMeta }>(`/api/sites/${id}`, {
+        method: "PATCH",
+        json: {
+          certMode: certModeValue.certMode,
+          certSubjects: certModeValue.certSubjects,
+          ...(dnsProviderId !== undefined ? { dnsProviderId } : {}),
+          ...(certModeValue.acmeEmail.trim()
+            ? { acmeEmail: certModeValue.acmeEmail.trim() }
+            : {}),
+          sslEnabled: true,
+        },
+      });
+
+      if (result.meta) {
+        setCertModeValue(certValueFromMeta(result.meta));
+        setStoredCertMode(result.meta.certMode || "new_host");
+        // Keep draft SSL flag in sync if it was off
+        setDraft((prev) =>
+          prev
+            ? {
+                ...prev,
+                flags: { ...prev.flags, sslEnabled: result.meta!.sslEnabled },
+              }
+            : prev,
+        );
+
+        setBaseline((prev) =>
+          prev
+            ? {
+                ...prev,
+                flags: { ...prev.flags, sslEnabled: result.meta!.sslEnabled },
+              }
+            : prev,
+        );
+      }
+
+      setCertMessage(t("certMode.applied"));
+    } catch (e) {
+      setCertError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCertBusy(false);
+    }
   }
 
   async function save() {
@@ -279,8 +346,6 @@ export function SiteEditPage() {
                 authMode: "none",
                 ...draft.flags,
                 websockets: false,
-                certMode: draft.certModeValue.certMode,
-                certSubjects: draft.certModeValue.certSubjects,
               }
             : {
                 hostname: draft.hostname,
@@ -310,8 +375,6 @@ export function SiteEditPage() {
                 rootRedirect: draft.rootRedirect.trim(),
                 customHeaders: compactHeaderPairs(draft.customHeaders),
                 ...draft.flags,
-                certMode: draft.certModeValue.certMode,
-                certSubjects: draft.certModeValue.certSubjects,
               },
       });
 
@@ -549,15 +612,49 @@ export function SiteEditPage() {
             onChange={(flags) => patchDraft({ flags })}
             hideWebsockets={draft.kind === "redirect"}
           />
-          {draft.flags.sslEnabled ? (
-            <CertModeSelect
-              hostname={draft.hostname}
-              value={draft.certModeValue}
-              onChange={(certModeValue) => patchDraft({ certModeValue })}
-            />
-          ) : null}
         </CardBody>
       </Card>
+
+      {draft.flags.sslEnabled ? (
+        <Card>
+          <CardHeader
+            title={t("certMode.cardTitle")}
+            description={t("certMode.cardHint")}
+          />
+          <CardBody>
+            {certError ? (
+              <div className="mb-4">
+                <Alert tone="danger">{certError}</Alert>
+              </div>
+            ) : null}
+            {certMessage ? (
+              <div className="mb-4">
+                <Alert tone="success">{certMessage}</Alert>
+              </div>
+            ) : null}
+            <p className="mb-3 text-xs text-muted-foreground">
+              {t("certMode.currentMode", { mode: storedCertMode })}
+            </p>
+            <CertModeSelect
+              hostname={draft.hostname}
+              value={certModeValue}
+              onChange={setCertModeValue}
+              preferExisting
+              defaultAcmeEmail={defaultAcmeEmail}
+              disabled={certBusy}
+            />
+            <div className="mt-4">
+              <Button
+                type="button"
+                loading={certBusy}
+                onClick={() => void applyCertificate()}
+              >
+                {t("certMode.apply")}
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
+      ) : null}
 
       {draft.kind === "proxy" ? (
         <Card>

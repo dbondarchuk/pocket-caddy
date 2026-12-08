@@ -110,19 +110,26 @@ export function SiteIconPicker({
     };
   }, [open]);
 
-  // `.glass` cards create stacking contexts (backdrop-filter), so raise this
-  // card while open or the absolute panel paints under the next card.
+  // `.glass` cards use backdrop-filter (stacking context) and Card uses
+  // overflow-hidden, so lift this card and allow overflow while open or the
+  // absolute panel is clipped / paints under Site details.
   useEffect(() => {
-    const card = rootRef.current?.closest(".glass") as HTMLElement | null;
+    const card = rootRef.current?.closest(
+      ".glass, .depth-card",
+    ) as HTMLElement | null;
+
     if (!card || !open) return;
 
     const prevPosition = card.style.position;
     const prevZ = card.style.zIndex;
+    const prevOverflow = card.style.overflow;
     card.style.position = "relative";
     card.style.zIndex = "50";
+    card.style.overflow = "visible";
     return () => {
       card.style.position = prevPosition;
       card.style.zIndex = prevZ;
+      card.style.overflow = prevOverflow;
     };
   }, [open]);
 

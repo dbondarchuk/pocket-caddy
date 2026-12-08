@@ -160,15 +160,47 @@ describe("ensureTlsPolicyForMode", () => {
     );
   });
 
-  it("leaves config unchanged for new_host without DNS provider", () => {
+  it("leaves config unchanged for new_host without DNS provider (HTTP-01 / automatic HTTPS)", () => {
     const config = configWithPolicies([]);
     const result = ensureTlsPolicyForMode(config, {
       hostname: "caddy.example.com",
       mode: "new_host",
+      email: "override@example.com",
     });
 
     expect(result.changed).toBe(false);
     expect(result.subjects).toEqual(["caddy.example.com"]);
+
+    const policies =
+      (
+        result.config.apps as {
+          tls?: { automation?: { policies?: unknown[] } };
+        }
+      ).tls?.automation?.policies ?? [];
+
+    expect(policies).toHaveLength(0);
+  });
+
+  it("stores ACME email override on the DNS-01 issuer for new_host", () => {
+    const config = configWithPolicies([]);
+    const result = ensureTlsPolicyForMode(config, {
+      hostname: "caddy.example.com",
+      mode: "new_host",
+      dnsProvider,
+      email: "override@example.com",
+    });
+
+    const policies = (
+      result.config.apps as {
+        tls: {
+          automation: {
+            policies: Array<{ issuers?: Array<{ email?: string }> }>;
+          };
+        };
+      }
+    ).tls.automation.policies;
+
+    expect(policies[0]?.issuers?.[0]?.email).toBe("override@example.com");
   });
 
   it("merges apex + wildcard subjects for new_wildcard", () => {

@@ -1245,24 +1245,36 @@ export class SitesService {
       after = mergeSecurityGlobal(after, securityGlobal);
     }
 
-    const certMode =
-      opts.input.certMode ?? existing.certMode ?? ("new_host" as CertMode);
+    // Certificate changes are explicit (edit cert card / create). Routine saves
+    // omit certMode so we do not re-issue or flip TLS policies on every update.
+    let certMode: CertMode =
+      existing.certMode && isCertMode(existing.certMode)
+        ? existing.certMode
+        : ("new_host" as CertMode);
 
-    const certSubjects =
-      opts.input.certSubjects !== undefined
-        ? opts.input.certSubjects
-        : existing.certSubjects;
+    let certSubjects = Array.isArray(existing.certSubjects)
+      ? existing.certSubjects
+      : [];
 
-    const certApplied = this.applyCertModeToConfig(after, {
-      hostname,
-      sslEnabled: flags.sslEnabled,
-      certMode,
-      certSubjects,
-      dnsProvider: opts.input.dnsProvider,
-      acmeEmail: opts.input.acmeEmail,
-    });
+    if (opts.input.certMode !== undefined) {
+      const certApplied = this.applyCertModeToConfig(after, {
+        hostname,
+        sslEnabled: flags.sslEnabled,
+        certMode: opts.input.certMode,
+        certSubjects:
+          opts.input.certSubjects !== undefined
+            ? opts.input.certSubjects
+            : existing.certSubjects,
+        dnsProvider: opts.input.dnsProvider,
+        acmeEmail: opts.input.acmeEmail,
+      });
 
-    after = certApplied.config;
+      after = certApplied.config;
+      certMode = certApplied.certMode;
+      certSubjects = certApplied.certSubjects;
+    } else if (!flags.sslEnabled) {
+      certSubjects = [];
+    }
 
     // Persist meta first so policy uses new values (backfill upstream when found)
     this.saveMeta({
@@ -1284,8 +1296,8 @@ export class SitesService {
       caddyRouteId: existing.caddyRouteId || existing.id,
       rootRedirect,
       customHeaders,
-      certMode: certApplied.certMode,
-      certSubjects: certApplied.certSubjects,
+      certMode,
+      certSubjects,
       ...flags,
     });
 
