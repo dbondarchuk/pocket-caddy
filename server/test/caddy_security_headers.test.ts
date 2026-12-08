@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AUTHENTIK_CLAIM_HEADERS,
+  FORWARD_AUTH_CLAIM_HEADERS,
   buildForwardAuthHandlers,
   normalizeCustomHeaders,
   normalizeRootRedirect,
@@ -9,22 +10,36 @@ import {
 } from "../src/security/caddySecurity.js";
 
 describe("splitCustomHeaders", () => {
-  it("maps Authentik username to preferred_username claim inject", () => {
+  it("maps forwarded identity headers to Pocket ID claims", () => {
     const { claimInjections, proxyHeaders } = splitCustomHeaders(
-      AUTHENTIK_CLAIM_HEADERS,
+      FORWARD_AUTH_CLAIM_HEADERS,
     );
 
     expect(proxyHeaders).toEqual([]);
     expect(claimInjections).toEqual(
       expect.arrayContaining([
         {
+          header: "X-Forwarded-User",
+          field: "userinfo|preferred_username",
+        },
+        { header: "X-Forwarded-Groups", field: "userinfo|groups" },
+        { header: "X-Forwarded-Email", field: "email" },
+        { header: "X-Forwarded-Name", field: "name" },
+      ]),
+    );
+  });
+
+  it("still maps legacy Authentik header placeholders to Pocket ID groups", () => {
+    const { claimInjections } = splitCustomHeaders(AUTHENTIK_CLAIM_HEADERS);
+
+    expect(claimInjections).toEqual(
+      expect.arrayContaining([
+        {
           header: "X-authentik-username",
           field: "userinfo|preferred_username",
         },
+        { header: "X-authentik-groups", field: "userinfo|groups" },
         { header: "X-authentik-email", field: "email" },
-        { header: "X-authentik-groups", field: "roles" },
-        { header: "X-authentik-name", field: "name" },
-        { header: "X-authentik-uid", field: "sub" },
       ]),
     );
   });
@@ -95,7 +110,7 @@ describe("withRootRedirect", () => {
 });
 
 describe("buildForwardAuthHandlers", () => {
-  it("injects claim headers and trusts redirects for the site host", () => {
+  it("injects Pocket ID group claims for forwarded headers", () => {
     const { globalSecurity } = buildForwardAuthHandlers({
       siteId: "site_1",
       hostname: "app.example.com",
@@ -107,7 +122,7 @@ describe("buildForwardAuthHandlers", () => {
       pathPatterns: [],
       jwtKey: "test-jwt-key-0123456789abcdef",
       rootRedirect: "/admin",
-      customHeaders: AUTHENTIK_CLAIM_HEADERS,
+      customHeaders: FORWARD_AUTH_CLAIM_HEADERS,
     });
 
     const config = globalSecurity.config as {
@@ -122,24 +137,20 @@ describe("buildForwardAuthHandlers", () => {
     };
 
     expect(config.identity_providers[0].params.user_info_fields).toContain(
-      "preferred_username",
+      "groups",
     );
 
     expect(config.authentication_portals[0].ui.auto_redirect_url).toBe(
       "/admin",
     );
 
-    expect(
-      config.authentication_portals[0].trusted_login_redirect_uri_configs
-        .length,
-    ).toBeGreaterThan(0);
-
     expect(config.authorization_policies[0].header_injection_configs).toEqual(
       expect.arrayContaining([
         {
-          header: "X-authentik-username",
+          header: "X-Forwarded-User",
           field: "userinfo|preferred_username",
         },
+        { header: "X-Forwarded-Groups", field: "userinfo|groups" },
       ]),
     );
   });

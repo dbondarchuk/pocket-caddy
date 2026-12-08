@@ -7,14 +7,25 @@ export type ProtectMode = "all" | "include" | "exclude";
 export type CustomHeader = { name: string; value: string };
 
 /**
- * Authentik-compatible claim headers.
+ * Forward-auth identity headers for upstream apps (Frigate, etc.).
  * Values are `{http.auth.user.*}` placeholders in the UI; for forward auth we
- * convert them to authorization `inject header … from claim` (more reliable
- * than reverse_proxy placeholders, which often leave email empty).
+ * convert them to authorization `inject header … from claim`.
+ */
+export const FORWARD_AUTH_CLAIM_HEADERS: CustomHeader[] = [
+  { name: "X-Forwarded-User", value: "{http.auth.user.username}" },
+  { name: "X-Forwarded-Groups", value: "{http.auth.user.groups}" },
+  { name: "X-Forwarded-Email", value: "{http.auth.user.email}" },
+  { name: "X-Forwarded-Name", value: "{http.auth.user.name}" },
+];
+
+/**
+ * Legacy Authentik header names — still recognized when importing NPM configs
+ * that set `proxy_set_header X-authentik-*`. Prefer FORWARD_AUTH_CLAIM_HEADERS
+ * for new sites.
  */
 export const AUTHENTIK_CLAIM_HEADERS: CustomHeader[] = [
   { name: "X-authentik-username", value: "{http.auth.user.username}" },
-  { name: "X-authentik-groups", value: "{http.auth.user.roles}" },
+  { name: "X-authentik-groups", value: "{http.auth.user.groups}" },
   { name: "X-authentik-email", value: "{http.auth.user.email}" },
   { name: "X-authentik-name", value: "{http.auth.user.name}" },
   { name: "X-authentik-uid", value: "{http.auth.user.sub}" },
@@ -33,8 +44,10 @@ function claimFieldFromPlaceholder(value: string): string | null {
     name: "name",
     sub: "sub",
     id: "sub",
-    roles: "roles",
-    // Pocket ID username via userinfo (requires user_info_fields preferred_username)
+    // Pocket ID group names from userinfo (JSON array → comma-separated header)
+    groups: "userinfo|groups",
+    roles: "userinfo|groups",
+    // Pocket ID username via userinfo
     username: "userinfo|preferred_username",
     preferred_username: "userinfo|preferred_username",
     realm: "realm",

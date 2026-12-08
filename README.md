@@ -93,7 +93,7 @@ Env values **seed SQLite only when a key was never saved**. UI-saved settings ar
 | `app_oidc` | Upstream has its own OIDC; optionally bootstrap a Pocket ID client (secret shown once) |
 | `forward_auth` | caddy-security + Pocket ID; protect all / include / exclude paths (e.g. `/api/*`) |
 
-**Advanced (per site):** root redirect (`/` → path), custom upstream headers, Authentik claim preset (`X-authentik-username` ← Pocket ID `preferred_username`, plus groups/email/name/uid).
+**Advanced (per site):** root redirect (`/` → path), custom upstream headers, forwarded identity preset (`X-Forwarded-User` ← Pocket ID username, `X-Forwarded-Groups` ← Pocket ID group names, plus email/name). NPM import still detects Authentik (`X-authentik-*` / outpost) and maps those hosts to forward auth with the forwarded headers.
 
 **DNS:** save a provider in the UI to encrypt credentials and **apply** it into Caddy’s ACME DNS challenge config.
 

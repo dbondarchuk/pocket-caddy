@@ -1,7 +1,7 @@
 import { FloatingDirtyBar } from "@/components/FloatingDirtyBar";
 import { GroupTagsInput, type PocketGroup } from "@/components/GroupTagsInput";
 import {
-  AUTHENTIK_CLAIM_HEADERS,
+  FORWARD_AUTH_CLAIM_HEADERS,
   HeaderPairsEditor,
   compactHeaderPairs,
   mergeHeaderPresets,
@@ -446,7 +446,7 @@ export function SiteEditPage() {
 
           <Field
             label="Custom request headers"
-            hint="Sent to the upstream (nginx proxy_set_header). For forward auth, use {http.auth.user.username} / .email / .name / .roles / .sub — injected from claims."
+            hint="Sent to the upstream. For forward auth: {http.auth.user.username} / .groups / .email / .name — injected from Pocket ID claims."
           >
             <div className="space-y-3">
               <HeaderPairsEditor
@@ -461,12 +461,12 @@ export function SiteEditPage() {
                   patchDraft({
                     customHeaders: mergeHeaderPresets(
                       draft.customHeaders,
-                      AUTHENTIK_CLAIM_HEADERS,
+                      FORWARD_AUTH_CLAIM_HEADERS,
                     ),
                   })
                 }
               >
-                Add Authentik claim headers
+                Add forwarded identity headers
               </Button>
             </div>
           </Field>

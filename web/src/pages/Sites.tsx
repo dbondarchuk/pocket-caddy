@@ -196,10 +196,6 @@ export function SitesPage() {
                 Delete all
               </Button>
             ) : null}
-            <Button variant="outline" onClick={() => navigate("/sites/import")}>
-              <Upload className="size-4" />
-              Import NPM
-            </Button>
             <Button onClick={() => navigate("/sites/new")}>
               <Plus className="size-4" />
               Create site
@@ -216,15 +212,26 @@ export function SitesPage() {
           title="Current sites"
           icon={<Globe2 className="size-4" />}
           action={
-            <div className="relative w-full max-w-xs">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search hosts…"
-                className="h-9 pl-9"
-                aria-label="Search hosts"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+                onClick={() => navigate("/sites/import")}
+              >
+                <Upload className="size-3.5" />
+                Import NPM
+              </Button>
+              <div className="relative w-full max-w-xs sm:w-56">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search hosts…"
+                  className="h-9 pl-9"
+                  aria-label="Search hosts"
+                />
+              </div>
             </div>
           }
         />
@@ -232,13 +239,22 @@ export function SitesPage() {
           {sites.length === 0 ? (
             <div className="space-y-3 py-6 text-center">
               <p className="text-sm text-muted-foreground">No sites yet.</p>
-              <Link
-                to="/sites/new"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 hover:underline"
-              >
-                <Plus className="size-3.5" />
-                Create your first site
-              </Link>
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                <Link
+                  to="/sites/new"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 hover:underline"
+                >
+                  <Plus className="size-3.5" />
+                  Create your first site
+                </Link>
+                <Link
+                  to="/sites/import"
+                  className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  <Upload className="size-3.5" />
+                  Import from NPM
+                </Link>
+              </div>
             </div>
           ) : filtered.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">

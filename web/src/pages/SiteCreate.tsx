@@ -1,6 +1,6 @@
 import { GroupTagsInput, type PocketGroup } from "@/components/GroupTagsInput";
 import {
-  AUTHENTIK_CLAIM_HEADERS,
+  FORWARD_AUTH_CLAIM_HEADERS,
   HeaderPairsEditor,
   compactHeaderPairs,
   mergeHeaderPresets,
@@ -251,7 +251,7 @@ export function SiteCreatePage() {
               </Field>
               <Field
                 label="Custom request headers"
-                hint="Sent to the upstream. Use placeholders after forward auth, e.g. {http.auth.user.username} / .email."
+                hint="Sent to the upstream. For forward auth: {http.auth.user.username} / .groups / .email / .name."
               >
                 <div className="space-y-3">
                   <HeaderPairsEditor
@@ -266,12 +266,12 @@ export function SiteCreatePage() {
                       setCustomHeaders(
                         mergeHeaderPresets(
                           customHeaders,
-                          AUTHENTIK_CLAIM_HEADERS,
+                          FORWARD_AUTH_CLAIM_HEADERS,
                         ),
                       )
                     }
                   >
-                    Add Authentik claim headers
+                    Add forwarded identity headers
                   </Button>
                 </div>
               </Field>

@@ -18,6 +18,7 @@ import type { PocketIdClient } from "../pocketid/client.js";
 import {
   buildForwardAuthHandlers,
   buildPlainProxyHandlers,
+  FORWARD_AUTH_CLAIM_HEADERS,
   forwardAuthCallbackUrl,
   normalizeCustomHeaders,
   normalizeRootRedirect,
@@ -613,7 +614,15 @@ export class SitesService {
 
     for (const item of toCreate) {
       const rootRedirect = normalizeRootRedirect(item.input.rootRedirect);
-      const customHeaders = normalizeCustomHeaders(item.input.customHeaders);
+      // Authentik-imported forward_auth sites get X-Forwarded-* identity headers
+      // (NPM may only have had X-authentik-* detection, not parsed header lines).
+      const rawHeaders = item.input.customHeaders?.length
+        ? item.input.customHeaders
+        : item.authMode === "forward_auth"
+          ? FORWARD_AUTH_CLAIM_HEADERS
+          : [];
+
+      const customHeaders = normalizeCustomHeaders(rawHeaders);
       let handlers = buildPlainProxyHandlers({
         upstream: item.input.upstream,
         ...item.flags,
@@ -654,6 +663,9 @@ export class SitesService {
         sslEnabled: item.flags.sslEnabled,
         forceSsl: item.flags.forceSsl,
       });
+
+      // Keep meta headers in sync with what we actually applied
+      item.input.customHeaders = customHeaders;
     }
 
     after = this.applyHttpsPolicy(after);

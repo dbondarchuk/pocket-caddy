@@ -88,20 +88,19 @@ export function compactHeaderPairs(values: HeaderPair[]): HeaderPair[] {
 }
 
 /**
- * Authentik-style claim headers (Pocket ID / caddy-security).
- * Username maps to preferred_username (Pocket ID username).
+ * Forward-auth identity headers (Pocket ID claims → upstream).
+ * Groups come from Pocket ID `groups` (userinfo), not caddy-security roles.
  */
-export const AUTHENTIK_CLAIM_HEADERS: HeaderPair[] = [
-  { name: "X-authentik-username", value: "{http.auth.user.username}" },
-  { name: "X-authentik-groups", value: "{http.auth.user.roles}" },
-  { name: "X-authentik-email", value: "{http.auth.user.email}" },
-  { name: "X-authentik-name", value: "{http.auth.user.name}" },
-  { name: "X-authentik-uid", value: "{http.auth.user.sub}" },
+export const FORWARD_AUTH_CLAIM_HEADERS: HeaderPair[] = [
+  { name: "X-Forwarded-User", value: "{http.auth.user.username}" },
+  { name: "X-Forwarded-Groups", value: "{http.auth.user.groups}" },
+  { name: "X-Forwarded-Email", value: "{http.auth.user.email}" },
+  { name: "X-Forwarded-Name", value: "{http.auth.user.name}" },
 ];
 
 /**
  * Merge preset headers in. Existing names keep their row but take the preset
- * value (so re-applying Authentik updates username → preferred_username).
+ * value (so re-applying updates claim mappings).
  */
 export function mergeHeaderPresets(
   current: HeaderPair[],
