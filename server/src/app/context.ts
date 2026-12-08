@@ -1,5 +1,6 @@
 import { AuditService } from "../audit/log.js";
 import { SessionService } from "../auth/session.js";
+import { UserPrefsService } from "../auth/userPrefs.js";
 import { CaddyClient } from "../caddy/client.js";
 import type { Env } from "../config/env.js";
 import { SettingsStore } from "../config/settings.js";
@@ -16,6 +17,7 @@ export type AppContext = {
   audit: AuditService;
   onboarding: OnboardingService;
   sessions: SessionService;
+  userPrefs: UserPrefsService;
   sites: SitesService;
   dns: DnsService;
 };

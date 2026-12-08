@@ -124,7 +124,7 @@ export function listTlsAutomationPolicies(
     : [];
 
   return policies
-    .map((p, index) => {
+    .map((p, index): TlsAutomationPolicy | null => {
       if (!p || typeof p !== "object") return null;
 
       const raw = p as Record<string, unknown>;
@@ -134,14 +134,16 @@ export function listTlsAutomationPolicies(
             .filter(Boolean)
         : [];
 
-      return {
+      const policy: TlsAutomationPolicy = {
         index,
-        id: typeof raw["@id"] === "string" ? raw["@id"] : undefined,
         subjects,
         raw,
       };
+
+      if (typeof raw["@id"] === "string") policy.id = raw["@id"];
+      return policy;
     })
-    .filter((p): p is TlsAutomationPolicy => Boolean(p));
+    .filter((p): p is TlsAutomationPolicy => p !== null);
 }
 
 export type TlsCertOption = {

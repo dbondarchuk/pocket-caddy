@@ -35,10 +35,10 @@ module.exports = [
   {
     ignores: [
       ".*.js",
-      "node_modules/",
-      "dist/",
-      "build/",
-      "coverage/",
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/coverage/**",
       "**/*.generated.ts",
     ],
   },

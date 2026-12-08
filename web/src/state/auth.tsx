@@ -1,3 +1,5 @@
+import { readStoredLocale, setAppLocale } from "@/i18n";
+import { isLocaleCode } from "@/i18n/locales";
 import { api, setCsrfToken } from "@/lib/api";
 import { applyTheme, getStoredTheme } from "@/lib/theme";
 import {
@@ -18,6 +20,7 @@ type Me = {
     name: string | null;
     groups: string[];
     csrfToken: string;
+    locale?: string | null;
   } | null;
 };
 
@@ -46,6 +49,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const data = await api<Me>("/api/auth/me");
     setMe(data);
     setCsrfToken(data.user?.csrfToken ?? null);
+
+    // Prefer DB locale when signed in; otherwise keep / seed from localStorage.
+    if (data.authEnabled && data.user) {
+      const remote = data.user.locale;
+      if (remote && isLocaleCode(remote)) {
+        setAppLocale(remote);
+      } else {
+        const local = readStoredLocale();
+        if (local) {
+          try {
+            await api<{ locale: string }>("/api/auth/prefs", {
+              method: "PATCH",
+              json: { locale: local },
+            });
+          } catch {
+            // ignore seed failure
+          }
+        }
+      }
+    }
 
     try {
       const [settings, onboarding] = await Promise.all([

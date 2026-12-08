@@ -3,6 +3,7 @@ import {
   defaultCertModeValue,
   type CertModeValue,
 } from "@/components/CertModeSelect";
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { OidcClientSelect } from "@/components/OidcClientSelect";
 import {
   Alert,
@@ -20,6 +21,7 @@ import {
 import { api } from "@/lib/api";
 import { useAuth } from "@/state/auth";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 type Settings = {
   caddyAdminUrl: string;
@@ -49,6 +51,7 @@ type DnsProviderOption = {
 };
 
 export function SettingsPage() {
+  const { t } = useTranslation();
   const { refresh } = useAuth();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +138,18 @@ export function SettingsPage() {
       />
       {error ? <Alert tone="danger">{error}</Alert> : null}
       {message ? <Alert tone="success">{message}</Alert> : null}
+
+      <Card>
+        <CardHeader
+          title={t("settings.languageTitle")}
+          description={t("settings.languageDescription")}
+        />
+        <CardBody>
+          <div className="max-w-xs">
+            <LanguageSelect />
+          </div>
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader

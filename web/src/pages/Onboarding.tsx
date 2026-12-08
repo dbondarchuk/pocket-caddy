@@ -25,6 +25,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 
 type BootstrapStep = {
   title: string;
@@ -41,15 +42,23 @@ type Onboarding = {
 };
 
 const STEPS = [
-  { id: "welcome", label: "Welcome", icon: Sparkles },
-  { id: "caddy", label: "Caddy", icon: Server },
-  { id: "pocketid", label: "Pocket ID", icon: KeyRound },
-  { id: "auth", label: "Auth", icon: ShieldCheck },
-  { id: "complete", label: "Done", icon: Check },
+  { id: "welcome", labelKey: "onboarding.steps.welcome", icon: Sparkles },
+  { id: "caddy", labelKey: "onboarding.steps.caddy", icon: Server },
+  { id: "pocketid", labelKey: "onboarding.steps.pocketid", icon: KeyRound },
+  { id: "auth", labelKey: "onboarding.steps.auth", icon: ShieldCheck },
+  { id: "complete", labelKey: "onboarding.steps.complete", icon: Check },
 ] as const;
 
 export function OnboardingPage() {
+  const { t } = useTranslation();
   const { markSetupComplete, refresh } = useAuth();
+
+  const transComponents = {
+    code: <code className="rounded bg-muted px-1 py-0.5 text-xs" />,
+    strong: <strong />,
+    em: <em />,
+  };
+
   const [state, setState] = useState<Onboarding | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -223,14 +232,16 @@ export function OnboardingPage() {
         if (params.get("setup_auth") === "verified") {
           setAuthVerified(true);
           setMessage(
-            "Pocket ID login verified. Enable auth to finish, or skip for now.",
+            t("onboarding.auth.verified", {
+              client: "",
+            }),
           );
 
           window.history.replaceState({}, "", "/");
         }
       })
       .catch((e: Error) => setError(e.message));
-  }, []);
+  }, [t]);
 
   // Groups live in React state after Pocket ID validate; reload them on auth
   // so a refresh still populates the Allowed group select.
@@ -320,11 +331,10 @@ export function OnboardingPage() {
     <div className="space-y-6">
       <div className="animate-scale text-center">
         <h1 className="text-3xl font-semibold tracking-tight">
-          Set up Pocket-Caddy
+          {t("onboarding.heroTitle")}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Connect Caddy and Pocket ID. You can pause anytime — progress is
-          saved.
+          {t("onboarding.heroSubtitle")}
         </p>
       </div>
 
@@ -370,7 +380,7 @@ export function OnboardingPage() {
                     active ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
-                  {step.label}
+                  {t(step.labelKey)}
                 </span>
               </li>
             );
@@ -388,14 +398,14 @@ export function OnboardingPage() {
               <Sparkles className="size-6" />
             </div>
             <div className="text-center">
-              <h2 className="text-xl font-semibold">Welcome</h2>
+              <h2 className="text-xl font-semibold">
+                {t("onboarding.welcome.title")}
+              </h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                Pocket-Caddy manages Caddy remotely over mTLS and integrates
-                with Pocket ID for authentication. Your Caddy build needs{" "}
-                <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                  caddy-security
-                </code>{" "}
-                and your DNS modules.
+                <Trans
+                  i18nKey="onboarding.welcome.body"
+                  components={transComponents}
+                />
               </p>
             </div>
             <Button
@@ -403,7 +413,7 @@ export function OnboardingPage() {
               size="lg"
               onClick={() => setStep("caddy")}
             >
-              Get started
+              {t("onboarding.welcome.cta")}
               <ChevronRight className="size-4" />
             </Button>
           </CardBody>
@@ -412,20 +422,21 @@ export function OnboardingPage() {
         {state?.step === "caddy" && (
           <CardBody className="space-y-5 p-6 md:p-7">
             <div>
-              <h2 className="text-lg font-semibold">Connect Caddy</h2>
+              <h2 className="text-lg font-semibold">
+                {t("onboarding.caddy.title")}
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Use an existing Remote Admin endpoint, or generate bootstrap
-                files for a clean install.
+                {t("onboarding.caddy.subtitle")}
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/60 p-1">
               {(
                 [
-                  ["existing", "Existing"],
-                  ["bootstrap", "Bootstrap"],
+                  ["existing", "onboarding.caddy.tabExisting"],
+                  ["bootstrap", "onboarding.caddy.tabBootstrap"],
                 ] as const
-              ).map(([id, label]) => (
+              ).map(([id, labelKey]) => (
                 <button
                   key={id}
                   type="button"
@@ -437,28 +448,28 @@ export function OnboardingPage() {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {label}
+                  {t(labelKey)}
                 </button>
               ))}
             </div>
 
             {caddyTab === "existing" ? (
               <div className="animate-fade space-y-1">
-                <Field label="Admin API URL">
+                <Field label={t("onboarding.caddy.adminApiUrl")}>
                   <Input
                     value={adminUrl}
                     onChange={(e) => setAdminUrl(e.target.value)}
                     placeholder="https://caddy-admin.home.arpa:2021"
                   />
                 </Field>
-                <Field label="Client certificate (PEM)">
+                <Field label={t("onboarding.caddy.clientCert")}>
                   <Textarea
                     value={clientCert}
                     onChange={(e) => setClientCert(e.target.value)}
                     rows={4}
                   />
                 </Field>
-                <Field label="Client private key (PEM)">
+                <Field label={t("onboarding.caddy.clientKey")}>
                   <Textarea
                     value={clientKey}
                     onChange={(e) => setClientKey(e.target.value)}
@@ -466,8 +477,8 @@ export function OnboardingPage() {
                   />
                 </Field>
                 <Field
-                  label="CA certificate (optional)"
-                  hint="Needed when verifying internal identity certs."
+                  label={t("onboarding.caddy.caCertOptional")}
+                  hint={t("onboarding.caddy.caCertHint")}
                 >
                   <Textarea
                     value={caCert}
@@ -498,9 +509,16 @@ export function OnboardingPage() {
                       });
 
                       if (!diag.ok)
-                        throw new Error(diag.error || "Connection failed");
+                        throw new Error(
+                          diag.error || t("common.connectionFailed"),
+                        );
 
-                      setMessage(`Connected to Caddy ${diag.version}`);
+                      setMessage(
+                        t("onboarding.caddy.connected", {
+                          version: diag.version,
+                        }),
+                      );
+
                       await setStep("pocketid", { caddyConnected: true });
                     } catch (e) {
                       setError(e instanceof Error ? e.message : String(e));
@@ -510,26 +528,24 @@ export function OnboardingPage() {
                   }}
                 >
                   <Link2 className="size-4" />
-                  Test & continue
+                  {t("onboarding.caddy.testContinue")}
                 </Button>
               </div>
             ) : (
               <div className="animate-fade space-y-3">
                 <Alert>
-                  Caddy’s remote Admin API uses mTLS. The{" "}
-                  <strong>identity hostname</strong> is the name on Caddy’s{" "}
-                  <em>server</em> certificate for that admin listener — the
-                  hostname you’ll put in the Admin API URL (for example{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                    https://caddy-admin.home.arpa:2021
-                  </code>
-                  ). It is not your website domain unless you deliberately use
-                  the same name.
+                  <Trans
+                    i18nKey="onboarding.caddy.mtlsAlert"
+                    components={transComponents}
+                    values={{
+                      example: "https://caddy-admin.home.arpa:2021",
+                    }}
+                  />
                 </Alert>
 
                 <Field
-                  label="Admin identity hostname"
-                  hint="DNS name (or local hostname) that resolves to your Caddy host from Pocket-Caddy. Examples: caddy-admin.home.arpa, caddy.lan, or admin.caddy.example.com. Avoid bare IPs — Caddy identity expects a hostname."
+                  label={t("onboarding.caddy.adminIdentity")}
+                  hint={t("onboarding.caddy.adminIdentityHint")}
                 >
                   <Input
                     value={adminIdentity}
@@ -539,11 +555,11 @@ export function OnboardingPage() {
                 </Field>
 
                 <Field
-                  label="Identity mode"
+                  label={t("onboarding.caddy.identityMode")}
                   hint={
                     identityMode === "internal"
-                      ? "Best for homelabs. Caddy issues its own admin cert with an internal CA. After bootstrap, you’ll usually paste that CA into “CA certificate” so Pocket-Caddy can trust the server."
-                      : "Best when the identity hostname is a real public DNS name. Caddy gets a publicly trusted cert (Let’s Encrypt). Point DNS at Caddy first; you’ll often need a DNS challenge provider for a private admin hostname."
+                      ? t("onboarding.caddy.identityModeInternalHint")
+                      : t("onboarding.caddy.identityModeAcmeHint")
                   }
                 >
                   <Select
@@ -553,21 +569,20 @@ export function OnboardingPage() {
                     }
                   >
                     <option value="internal">
-                      Internal CA — private/homelab hostname (recommended to
-                      start)
+                      {t("onboarding.caddy.identityInternal")}
                     </option>
                     <option value="acme">
-                      Public ACME — public DNS name with Let’s Encrypt
+                      {t("onboarding.caddy.identityAcme")}
                     </option>
                   </Select>
                 </Field>
 
                 <Field
-                  label="ACME email"
+                  label={t("onboarding.caddy.acmeEmail")}
                   hint={
                     identityMode === "acme"
-                      ? "Required for Let’s Encrypt on the admin identity. Also used later for site TLS."
-                      : "Optional now (internal CA). Saved for site TLS / Let’s Encrypt later."
+                      ? t("onboarding.caddy.acmeEmailRequiredHint")
+                      : t("onboarding.caddy.acmeEmailOptionalHint")
                   }
                 >
                   <Input
@@ -580,23 +595,27 @@ export function OnboardingPage() {
                 </Field>
 
                 <div className="rounded-lg border border-border/70 bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
-                  <p className="font-medium text-foreground">What to enter</p>
+                  <p className="font-medium text-foreground">
+                    {t("onboarding.caddy.whatToEnter")}
+                  </p>
                   <ul className="mt-1.5 list-disc space-y-1 pl-4">
                     <li>
-                      Homelab / Tailscale / LAN: use a local name like{" "}
-                      <code>caddy-admin.home.arpa</code> and{" "}
-                      <strong>Internal CA</strong>.
+                      <Trans
+                        i18nKey="onboarding.caddy.tipHomelab"
+                        components={transComponents}
+                      />
                     </li>
                     <li>
-                      Public hostname you control: e.g.{" "}
-                      <code>admin.caddy.example.com</code> and{" "}
-                      <strong>Public ACME</strong> (DNS must resolve to this
-                      Caddy).
+                      <Trans
+                        i18nKey="onboarding.caddy.tipPublic"
+                        components={transComponents}
+                      />
                     </li>
                     <li>
-                      Keep the normal Admin API on localhost; only expose the
-                      remote listener (default <code>:2021</code>) to your
-                      trusted network.
+                      <Trans
+                        i18nKey="onboarding.caddy.tipLocalhost"
+                        components={transComponents}
+                      />
                     </li>
                   </ul>
                 </div>
@@ -633,9 +652,7 @@ export function OnboardingPage() {
                       setHasSavedClientCreds(true);
                       setBootstrapTest(null);
                       setBootstrapCa("");
-                      setMessage(
-                        "Bootstrap generated. Apply it on your Caddy host, then test the connection.",
-                      );
+                      setMessage(t("onboarding.caddy.bootstrapGenerated"));
                     } catch (e) {
                       setError(e instanceof Error ? e.message : String(e));
                     } finally {
@@ -643,7 +660,7 @@ export function OnboardingPage() {
                     }
                   }}
                 >
-                  Generate bootstrap
+                  {t("onboarding.caddy.generateBootstrap")}
                 </Button>
                 {bootstrap ? (
                   <div className="mt-4 space-y-4 animate-rise">
@@ -669,8 +686,8 @@ export function OnboardingPage() {
                                 command={!/^https?:\/\//.test(step.command)}
                                 label={
                                   /^https?:\/\//.test(step.command)
-                                    ? "Admin API URL"
-                                    : "Command"
+                                    ? t("onboarding.caddy.adminApiUrlLabel")
+                                    : t("common.command")
                                 }
                                 value={step.command}
                                 maxLines={6}
@@ -705,18 +722,19 @@ export function OnboardingPage() {
 
                     <div className="space-y-3 rounded-xl border border-border/80 bg-muted/30 p-4">
                       <div>
-                        <p className="text-sm font-medium">Verify connection</p>
+                        <p className="text-sm font-medium">
+                          {t("onboarding.caddy.verifyTitle")}
+                        </p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          After applying the config on Caddy, test mTLS before
-                          continuing.
+                          {t("onboarding.caddy.verifyBody")}
                           {hasSavedClientCreds || bootstrap.credentialsSaved
-                            ? " Client cert/key are saved on the server and survive page reloads."
+                            ? t("onboarding.caddy.credsSaved")
                             : ""}
                         </p>
                       </div>
                       <Field
-                        label="Admin API URL"
-                        hint="Must be reachable from the Pocket-Caddy server (not only your browser). Prefer a LAN IP over .local if DNS fails in Node."
+                        label={t("onboarding.caddy.adminApiUrl")}
+                        hint={t("onboarding.caddy.adminUrlHint")}
                       >
                         <Input
                           value={bootstrapAdminUrl || bootstrap.adminUrl}
@@ -726,37 +744,36 @@ export function OnboardingPage() {
                       </Field>
                       <div className="rounded-lg border border-border/70 bg-background/40 px-3 py-2.5 text-xs text-muted-foreground space-y-2">
                         <p className="font-medium text-foreground">
-                          Why you see UNABLE_TO_GET_ISSUER_CERT_LOCALLY
+                          {t("onboarding.caddy.issuerHelpTitle")}
                         </p>
                         <p>
-                          With <strong>Internal CA</strong>, Caddy’s remote
-                          admin cert is signed by Caddy’s own local CA. Your
-                          machine does not trust that CA yet — paste Caddy’s{" "}
-                          <strong>root</strong> certificate below (not the
-                          client cert).
+                          <Trans
+                            i18nKey="onboarding.caddy.issuerHelpBody"
+                            components={transComponents}
+                          />
                         </p>
                         <CopyBlock
-                          label="On the Caddy host — export CA root"
+                          label={t("onboarding.caddy.exportCa")}
                           command
                           value="curl -s http://127.0.0.1:2019/pki/ca/local | jq -r .root_certificate"
                           maxLines={3}
                         />
                         <CopyBlock
-                          label="On the Caddy host — check :2021 is listening"
+                          label={t("onboarding.caddy.checkListening")}
                           command
                           value="ss -lntp | grep 2021 || netstat -lntp | grep 2021"
                           maxLines={2}
                         />
                         <CopyBlock
-                          label="On the Caddy host — inspect admin config"
+                          label={t("onboarding.caddy.inspectAdmin")}
                           command
                           value="curl -s http://127.0.0.1:2019/config/admin"
                           maxLines={2}
                         />
                       </div>
                       <Field
-                        label="Caddy server CA certificate"
-                        hint="Paste the root_certificate PEM from the export command. Required for Internal CA mode."
+                        label={t("onboarding.caddy.serverCa")}
+                        hint={t("onboarding.caddy.serverCaHint")}
                       >
                         <Textarea
                           value={bootstrapCa}
@@ -768,16 +785,18 @@ export function OnboardingPage() {
 
                       {bootstrapTest?.ok ? (
                         <Alert tone="success">
-                          Connected to Caddy {bootstrapTest.version}
                           {bootstrapTest.hasCaddySecurity === false
-                            ? " — warning: caddy-security not detected"
-                            : ""}
-                          .
+                            ? t("onboarding.caddy.connectedSecurityWarn", {
+                                version: bootstrapTest.version,
+                              })
+                            : t("onboarding.caddy.connectedOk", {
+                                version: bootstrapTest.version,
+                              })}
                         </Alert>
                       ) : null}
                       {bootstrapTest && !bootstrapTest.ok ? (
                         <Alert tone="danger">
-                          {bootstrapTest.error || "Connection failed"}
+                          {bootstrapTest.error || t("common.connectionFailed")}
                         </Alert>
                       ) : null}
 
@@ -822,7 +841,9 @@ export function OnboardingPage() {
                               if (diag.ok) {
                                 setError(null);
                                 setMessage(
-                                  `Connected to Caddy ${diag.version}`,
+                                  t("onboarding.caddy.connected", {
+                                    version: diag.version,
+                                  }),
                                 );
 
                                 await api("/api/onboarding", {
@@ -856,12 +877,12 @@ export function OnboardingPage() {
                           {bootstrapTest?.ok ? (
                             <>
                               <Check className="size-4" />
-                              Test again
+                              {t("onboarding.caddy.testAgain")}
                             </>
                           ) : (
                             <>
                               <Unplug className="size-4" />
-                              Test connection
+                              {t("onboarding.caddy.testConnection")}
                             </>
                           )}
                         </Button>
@@ -871,13 +892,13 @@ export function OnboardingPage() {
                             await setStep("pocketid", { caddyConnected: true });
                           }}
                         >
-                          Continue
+                          {t("common.continue")}
                           <ChevronRight className="size-4" />
                         </Button>
                       </div>
                       {!bootstrapTest?.ok ? (
                         <p className="text-center text-xs text-muted-foreground">
-                          Continue unlocks after a successful connection test.
+                          {t("onboarding.caddy.continueLocked")}
                         </p>
                       ) : null}
                     </div>
@@ -891,20 +912,21 @@ export function OnboardingPage() {
         {state?.step === "pocketid" && (
           <CardBody className="space-y-5 p-6 md:p-7">
             <div>
-              <h2 className="text-lg font-semibold">Connect Pocket ID</h2>
+              <h2 className="text-lg font-semibold">
+                {t("onboarding.pocketid.title")}
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Link an existing instance, or provision HTTPS for a new install
-                through Caddy.
+                {t("onboarding.pocketid.subtitle")}
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/60 p-1">
               {(
                 [
-                  ["existing", "I have Pocket ID"],
-                  ["new", "New install"],
+                  ["existing", "onboarding.pocketid.tabExisting"],
+                  ["new", "onboarding.pocketid.tabNew"],
                 ] as const
-              ).map(([id, label]) => (
+              ).map(([id, labelKey]) => (
                 <button
                   key={id}
                   type="button"
@@ -916,21 +938,21 @@ export function OnboardingPage() {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {label}
+                  {t(labelKey)}
                 </button>
               ))}
             </div>
 
             {pocketTab === "existing" ? (
               <div className="animate-fade">
-                <Field label="Pocket ID URL">
+                <Field label={t("onboarding.pocketid.url")}>
                   <Input
                     value={pocketUrl}
                     onChange={(e) => setPocketUrl(e.target.value)}
                     placeholder="https://id.example.com"
                   />
                 </Field>
-                <Field label="API key">
+                <Field label={t("onboarding.pocketid.apiKey")}>
                   <Input
                     type="password"
                     value={pocketKey}
@@ -960,7 +982,7 @@ export function OnboardingPage() {
                       if (!result.ok) throw new Error(result.error || "Failed");
 
                       setGroups(result.groups || []);
-                      setMessage("Pocket ID connected");
+                      setMessage(t("onboarding.pocketid.connected"));
                       await setStep("auth", { pocketIdConnected: true });
                     } catch (e) {
                       setError(e instanceof Error ? e.message : String(e));
@@ -969,29 +991,25 @@ export function OnboardingPage() {
                     }
                   }}
                 >
-                  Validate & continue
+                  {t("onboarding.pocketid.validateContinue")}
                 </Button>
               </div>
             ) : (
               <div className="animate-fade">
-                <Field label="Public hostname">
+                <Field label={t("onboarding.pocketid.publicHostname")}>
                   <Input
                     value={publicHostname}
                     onChange={(e) => setPublicHostname(e.target.value)}
                     placeholder="id.example.com"
                   />
                 </Field>
-                <Field label="Upstream (internal)">
+                <Field label={t("onboarding.pocketid.upstream")}>
                   <Input
                     value={pocketUpstream}
                     onChange={(e) => setPocketUpstream(e.target.value)}
                   />
                 </Field>
-                <Alert>
-                  Do not put forward-auth in front of Pocket ID. Finish its
-                  admin setup, create an API key, then validate with the “I have
-                  Pocket ID” tab.
-                </Alert>
+                <Alert>{t("onboarding.pocketid.newAlert")}</Alert>
                 <Button
                   className="mt-4 w-full"
                   variant="secondary"
@@ -1008,9 +1026,7 @@ export function OnboardingPage() {
                         },
                       });
 
-                      setMessage(
-                        "Proxy provisioned. Complete Pocket ID setup, then validate.",
-                      );
+                      setMessage(t("onboarding.pocketid.proxyProvisioned"));
 
                       setPocketUrl(`https://${publicHostname}`);
                       setPocketTab("existing");
@@ -1021,7 +1037,7 @@ export function OnboardingPage() {
                     }
                   }}
                 >
-                  Provision HTTPS proxy
+                  {t("onboarding.pocketid.provisionProxy")}
                 </Button>
               </div>
             )}
@@ -1031,21 +1047,23 @@ export function OnboardingPage() {
         {state?.step === "auth" && (
           <CardBody className="space-y-5 p-6 md:p-7">
             <div>
-              <h2 className="text-lg font-semibold">Protect Pocket-Caddy</h2>
+              <h2 className="text-lg font-semibold">
+                {t("onboarding.auth.title")}
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Optionally require Pocket ID sign-in. You can skip and enable
-                this later.
+                {t("onboarding.auth.subtitle")}
               </p>
             </div>
 
             {authVerified ? (
               <Alert>
-                Pocket ID login verified
-                {authOidcClientId
-                  ? ` for client ${authOidcClientId.slice(0, 8)}…`
-                  : ""}
-                . Enable auth to finish setup, or skip and turn it on later in
-                Settings.
+                {t("onboarding.auth.verified", {
+                  client: authOidcClientId
+                    ? t("onboarding.auth.verifiedClient", {
+                        id: authOidcClientId.slice(0, 8),
+                      })
+                    : "",
+                })}
               </Alert>
             ) : null}
 
@@ -1054,12 +1072,12 @@ export function OnboardingPage() {
               onChange={setAuthOidcClientId}
             />
 
-            <Field label="Allowed group (optional)">
+            <Field label={t("onboarding.auth.allowedGroup")}>
               <Select
                 value={selectedGroup}
                 onChange={(e) => setSelectedGroup(e.target.value)}
               >
-                <option value="">Any authenticated user</option>
+                <option value="">{t("onboarding.auth.anyUser")}</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.friendlyName || g.name}
@@ -1111,8 +1129,12 @@ export function OnboardingPage() {
 
                         setMessage(
                           result.reused
-                            ? `Linked existing OIDC client (callback ${result.redirectUri ?? "added"}). Test login, then enable auth.`
-                            : `OIDC client created (callback ${result.redirectUri ?? "set"}). Test login, then enable auth.`,
+                            ? t("onboarding.auth.linkedExisting", {
+                                uri: result.redirectUri ?? "added",
+                              })
+                            : t("onboarding.auth.createdOidc", {
+                                uri: result.redirectUri ?? "set",
+                              }),
                         );
                       } catch (e) {
                         setError(e instanceof Error ? e.message : String(e));
@@ -1122,15 +1144,15 @@ export function OnboardingPage() {
                     }}
                   >
                     {authOidcClientId
-                      ? "Link OIDC client"
-                      : "Provision OIDC client"}
+                      ? t("onboarding.auth.linkOidc")
+                      : t("onboarding.auth.provisionOidc")}
                   </Button>
                   <Button
                     variant="secondary"
                     disabled={!oidcReady && !authOidcClientId}
                     onClick={() => (window.location.href = "/api/auth/login")}
                   >
-                    Test Pocket ID login
+                    {t("onboarding.auth.testLogin")}
                   </Button>
                 </>
               ) : null}
@@ -1140,11 +1162,11 @@ export function OnboardingPage() {
                 disabled={!authVerified}
                 onClick={() => finishSetup(true)}
               >
-                Enable auth & finish
+                {t("onboarding.auth.enableFinish")}
               </Button>
               {!authVerified ? (
                 <p className="text-xs text-muted-foreground">
-                  Complete a test login before enabling auth.
+                  {t("onboarding.auth.testLoginHint")}
                 </p>
               ) : null}
               <Button
@@ -1152,7 +1174,7 @@ export function OnboardingPage() {
                 loading={busy}
                 onClick={() => finishSetup(false)}
               >
-                Skip for now — open dashboard
+                {t("onboarding.auth.skip")}
               </Button>
             </div>
           </CardBody>
@@ -1163,9 +1185,11 @@ export function OnboardingPage() {
             <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-success/40 bg-background text-success">
               <Check className="size-7" />
             </div>
-            <h2 className="text-xl font-semibold">You’re ready</h2>
+            <h2 className="text-xl font-semibold">
+              {t("onboarding.complete.title")}
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Manage sites, certificates, and DNS from the dashboard.
+              {t("onboarding.complete.body")}
             </p>
             <Button
               className="w-full"
@@ -1175,7 +1199,7 @@ export function OnboardingPage() {
                 void refresh();
               }}
             >
-              Open dashboard
+              {t("onboarding.complete.cta")}
             </Button>
           </CardBody>
         )}

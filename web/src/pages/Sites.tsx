@@ -13,6 +13,7 @@ import {
 import { api } from "@/lib/api";
 import { Globe2, Plus, Search, Settings2, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 type SiteRow = {
@@ -41,19 +42,20 @@ type SiteRow = {
   } | null;
 };
 
-function authModeLabel(mode: string): string {
+function authModeLabelKey(mode: string): string {
   switch (mode) {
     case "forward_auth":
-      return "Forward Auth";
+      return "sites.badges.forwardAuth";
     case "app_oidc":
-      return "Own OIDC";
+      return "sites.badges.ownOidc";
     case "none":
     default:
-      return "No Auth";
+      return "sites.badges.noAuth";
   }
 }
 
 export function SitesPage() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const [sites, setSites] = useState<SiteRow[]>([]);
@@ -177,8 +179,8 @@ export function SitesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Sites"
-        description="Reverse-proxy and redirect hostnames with optional Pocket ID OIDC or forward auth."
+        title={t("sites.title")}
+        description={t("sites.description")}
         action={
           <div className="flex flex-wrap gap-2">
             {devMode ? (
@@ -390,12 +392,16 @@ export function SitesPage() {
                         <div className="mt-1 flex flex-wrap gap-2 text-xs">
                           {manageId ? (
                             <Badge tone={enabled ? "success" : "danger"}>
-                              {enabled ? "Enabled" : "Disabled"}
+                              {enabled
+                                ? t("sites.badges.enabled")
+                                : t("sites.badges.disabled")}
                             </Badge>
                           ) : null}
                           {s.meta ? (
                             <Badge tone="neutral">
-                              {isRedirect ? "Redirect" : "Proxy"}
+                              {isRedirect
+                                ? t("sites.badges.redirect")
+                                : t("sites.badges.proxy")}
                             </Badge>
                           ) : null}
                           {s.meta ? (
@@ -406,15 +412,23 @@ export function SitesPage() {
                                   : "success"
                               }
                             >
-                              {s.meta.sslEnabled === false ? "HTTP" : "SSL"}
+                              {s.meta.sslEnabled === false
+                                ? t("sites.badges.http")
+                                : t("sites.badges.ssl")}
                             </Badge>
                           ) : null}
-                          {s.meta?.forceSsl ? <Badge>Force SSL</Badge> : null}
-                          {s.meta?.hsts ? <Badge>HSTS</Badge> : null}
+                          {s.meta?.forceSsl ? (
+                            <Badge>{t("sites.badges.forceSsl")}</Badge>
+                          ) : null}
+                          {s.meta?.hsts ? (
+                            <Badge>{t("sites.badges.hsts")}</Badge>
+                          ) : null}
                           {!isRedirect && s.meta?.websockets === false ? (
-                            <Badge tone="warning">No WS</Badge>
+                            <Badge tone="warning">
+                              {t("sites.badges.noWs")}
+                            </Badge>
                           ) : !isRedirect && s.meta ? (
-                            <Badge>WebSockets</Badge>
+                            <Badge>{t("sites.badges.websockets")}</Badge>
                           ) : null}
                           {s.meta && !isRedirect ? (
                             <Badge
@@ -427,14 +441,14 @@ export function SitesPage() {
                                     : "success"
                               }
                             >
-                              {authModeLabel(s.meta.authMode)}
+                              {t(authModeLabelKey(s.meta.authMode))}
                             </Badge>
                           ) : !s.meta ? (
-                            <Badge>Unmanaged</Badge>
+                            <Badge>{t("sites.badges.unmanaged")}</Badge>
                           ) : null}
                           {s.meta?.needsOidcProvisioning ? (
                             <Badge tone="danger">
-                              Missing OIDC in Pocket ID
+                              {t("sites.badges.missingOidc")}
                             </Badge>
                           ) : null}
                         </div>

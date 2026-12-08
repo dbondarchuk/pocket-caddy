@@ -40,6 +40,15 @@ export const sessions = sqliteTable("sessions", {
     .default(sql`(unixepoch() * 1000)`),
 });
 
+/** Per Pocket ID user preferences (locale, etc.) */
+export const userPrefs = sqliteTable("user_prefs", {
+  userSub: text("user_sub").primaryKey(),
+  locale: text("locale").notNull().default("en"),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
 export const auditLog = sqliteTable("audit_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   action: text("action").notNull(),

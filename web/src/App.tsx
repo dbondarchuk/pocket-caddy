@@ -1,3 +1,4 @@
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { Layout } from "@/components/Layout";
 import { SetupShell } from "@/components/SetupShell";
 import { Button } from "@/components/ui";
@@ -14,26 +15,34 @@ import { SitesImportPage } from "@/pages/SitesImport";
 import { AuthProvider, useAuth } from "@/state/auth";
 import { PendingProvider } from "@/state/pending";
 import { KeyRound, Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 function LoginScreen() {
+  const { t } = useTranslation();
+
   return (
     <div className="ambient-bg flex min-h-screen flex-col items-center justify-center gap-5 px-4">
       <div className="glass animate-scale w-full max-w-md rounded-2xl border border-border p-8 text-center">
         <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
           <KeyRound className="size-5" />
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">Pocket-Caddy</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {t("login.title")}
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Sign in with Pocket ID to continue.
+          {t("login.subtitle")}
         </p>
         <Button
           className="mt-6 w-full"
           size="lg"
           onClick={() => (window.location.href = "/api/auth/login")}
         >
-          Continue with Pocket ID
+          {t("login.cta")}
         </Button>
+        <div className="mx-auto mt-5 max-w-[11rem]">
+          <LanguageSelect compact />
+        </div>
       </div>
     </div>
   );

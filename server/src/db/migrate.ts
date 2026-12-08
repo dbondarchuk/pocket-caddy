@@ -93,6 +93,11 @@ function applyBootstrapSchema(sqlite: Database.Database) {
       expires_at INTEGER NOT NULL,
       created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
     );
+    CREATE TABLE IF NOT EXISTS user_prefs (
+      user_sub TEXT PRIMARY KEY,
+      locale TEXT NOT NULL DEFAULT 'en',
+      updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
+    );
     CREATE TABLE IF NOT EXISTS audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       action TEXT NOT NULL,

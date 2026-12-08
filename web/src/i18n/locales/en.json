@@ -1,0 +1,158 @@
+{
+  "language": {
+    "label": "Language"
+  },
+  "common": {
+    "brand": "Pocket-Caddy",
+    "homelab": "Homelab",
+    "continue": "Continue",
+    "logout": "Logout",
+    "login": "Login",
+    "toggleTheme": "Toggle theme",
+    "signedOut": "Signed out",
+    "authDisabledSetup": "Auth disabled · set up",
+    "connectionFailed": "Connection failed",
+    "command": "Command"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "sites": "Sites",
+    "certs": "Certificates",
+    "dns": "DNS",
+    "config": "Config",
+    "settings": "Settings"
+  },
+  "login": {
+    "title": "Pocket-Caddy",
+    "subtitle": "Sign in with Pocket ID to continue.",
+    "cta": "Continue with Pocket ID"
+  },
+  "setup": {
+    "wizard": "Setup wizard"
+  },
+  "settings": {
+    "languageTitle": "Language",
+    "languageDescription": "UI language for Pocket-Caddy. Saved to your account when signed in; otherwise this browser only."
+  },
+
+  "sites": {
+    "title": "Sites",
+    "description": "Reverse-proxy and redirect hostnames with optional Pocket ID OIDC or forward auth.",
+    "badges": {
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "proxy": "Proxy",
+      "redirect": "Redirect",
+      "http": "HTTP",
+      "ssl": "SSL",
+      "forceSsl": "Force SSL",
+      "hsts": "HSTS",
+      "noWs": "No WS",
+      "websockets": "WebSockets",
+      "noAuth": "No Auth",
+      "forwardAuth": "Forward Auth",
+      "ownOidc": "Own OIDC",
+      "unmanaged": "Unmanaged",
+      "missingOidc": "Missing OIDC in Pocket ID"
+    }
+  },
+  "onboarding": {
+    "heroTitle": "Set up Pocket-Caddy",
+    "heroSubtitle": "Connect Caddy and Pocket ID. You can pause anytime — progress is saved.",
+    "steps": {
+      "welcome": "Welcome",
+      "caddy": "Caddy",
+      "pocketid": "Pocket ID",
+      "auth": "Auth",
+      "complete": "Done"
+    },
+    "welcome": {
+      "title": "Welcome",
+      "body": "Pocket-Caddy manages Caddy remotely over mTLS and integrates with Pocket ID for authentication. Your Caddy build needs <code>caddy-security</code> and your DNS modules.",
+      "cta": "Get started"
+    },
+    "caddy": {
+      "title": "Connect Caddy",
+      "subtitle": "Use an existing Remote Admin endpoint, or generate bootstrap files for a clean install.",
+      "tabExisting": "Existing",
+      "tabBootstrap": "Bootstrap",
+      "adminApiUrl": "Admin API URL",
+      "clientCert": "Client certificate (PEM)",
+      "clientKey": "Client private key (PEM)",
+      "caCertOptional": "CA certificate (optional)",
+      "caCertHint": "Needed when verifying internal identity certs.",
+      "testContinue": "Test & continue",
+      "connected": "Connected to Caddy {{version}}",
+      "mtlsAlert": "Caddy’s remote Admin API uses mTLS. The <strong>identity hostname</strong> is the name on Caddy’s <em>server</em> certificate for that admin listener — the hostname you’ll put in the Admin API URL (for example <code>{{example}}</code>). It is not your website domain unless you deliberately use the same name.",
+      "adminIdentity": "Admin identity hostname",
+      "adminIdentityHint": "DNS name (or local hostname) that resolves to your Caddy host from Pocket-Caddy. Examples: caddy-admin.home.arpa, caddy.lan, or admin.caddy.example.com. Avoid bare IPs — Caddy identity expects a hostname.",
+      "identityMode": "Identity mode",
+      "identityModeInternalHint": "Best for homelabs. Caddy issues its own admin cert with an internal CA. After bootstrap, you’ll usually paste that CA into “CA certificate” so Pocket-Caddy can trust the server.",
+      "identityModeAcmeHint": "Best when the identity hostname is a real public DNS name. Caddy gets a publicly trusted cert (Let’s Encrypt). Point DNS at Caddy first; you’ll often need a DNS challenge provider for a private admin hostname.",
+      "identityInternal": "Internal CA — private/homelab hostname (recommended to start)",
+      "identityAcme": "Public ACME — public DNS name with Let’s Encrypt",
+      "acmeEmail": "ACME email",
+      "acmeEmailRequiredHint": "Required for Let’s Encrypt on the admin identity. Also used later for site TLS.",
+      "acmeEmailOptionalHint": "Optional now (internal CA). Saved for site TLS / Let’s Encrypt later.",
+      "whatToEnter": "What to enter",
+      "tipHomelab": "Homelab / Tailscale / LAN: use a local name like <code>caddy-admin.home.arpa</code> and <strong>Internal CA</strong>.",
+      "tipPublic": "Public hostname you control: e.g. <code>admin.caddy.example.com</code> and <strong>Public ACME</strong> (DNS must resolve to this Caddy).",
+      "tipLocalhost": "Keep the normal Admin API on localhost; only expose the remote listener (default <code>:2021</code>) to your trusted network.",
+      "generateBootstrap": "Generate bootstrap",
+      "bootstrapGenerated": "Bootstrap generated. Apply it on your Caddy host, then test the connection.",
+      "verifyTitle": "Verify connection",
+      "verifyBody": "After applying the config on Caddy, test mTLS before continuing.",
+      "credsSaved": " Client cert/key are saved on the server and survive page reloads.",
+      "adminUrlHint": "Must be reachable from the Pocket-Caddy server (not only your browser). Prefer a LAN IP over .local if DNS fails in Node.",
+      "issuerHelpTitle": "Why you see UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+      "issuerHelpBody": "With <strong>Internal CA</strong>, Caddy’s remote admin cert is signed by Caddy’s own local CA. Your machine does not trust that CA yet — paste Caddy’s <strong>root</strong> certificate below (not the client cert).",
+      "exportCa": "On the Caddy host — export CA root",
+      "checkListening": "On the Caddy host — check :2021 is listening",
+      "inspectAdmin": "On the Caddy host — inspect admin config",
+      "serverCa": "Caddy server CA certificate",
+      "serverCaHint": "Paste the root_certificate PEM from the export command. Required for Internal CA mode.",
+      "connectedSecurityWarn": "Connected to Caddy {{version}} — warning: caddy-security not detected.",
+      "connectedOk": "Connected to Caddy {{version}}.",
+      "testAgain": "Test again",
+      "testConnection": "Test connection",
+      "continueLocked": "Continue unlocks after a successful connection test.",
+      "adminApiUrlLabel": "Admin API URL"
+    },
+    "pocketid": {
+      "title": "Connect Pocket ID",
+      "subtitle": "Link an existing instance, or provision HTTPS for a new install through Caddy.",
+      "tabExisting": "I have Pocket ID",
+      "tabNew": "New install",
+      "url": "Pocket ID URL",
+      "apiKey": "API key",
+      "validateContinue": "Validate & continue",
+      "connected": "Pocket ID connected",
+      "publicHostname": "Public hostname",
+      "upstream": "Upstream (internal)",
+      "newAlert": "Do not put forward-auth in front of Pocket ID. Finish its admin setup, create an API key, then validate with the “I have Pocket ID” tab.",
+      "provisionProxy": "Provision HTTPS proxy",
+      "proxyProvisioned": "Proxy provisioned. Complete Pocket ID setup, then validate."
+    },
+    "auth": {
+      "title": "Protect Pocket-Caddy",
+      "subtitle": "Optionally require Pocket ID sign-in. You can skip and enable this later.",
+      "verified": "Pocket ID login verified{{client}}. Enable auth to finish setup, or skip and turn it on later in Settings.",
+      "verifiedClient": " for client {{id}}…",
+      "allowedGroup": "Allowed group (optional)",
+      "anyUser": "Any authenticated user",
+      "linkOidc": "Link OIDC client",
+      "provisionOidc": "Provision OIDC client",
+      "testLogin": "Test Pocket ID login",
+      "enableFinish": "Enable auth & finish",
+      "testLoginHint": "Complete a test login before enabling auth.",
+      "skip": "Skip for now — open dashboard",
+      "linkedExisting": "Linked existing OIDC client (callback {{uri}}). Test login, then enable auth.",
+      "createdOidc": "OIDC client created (callback {{uri}}). Test login, then enable auth."
+    },
+    "complete": {
+      "title": "You’re ready",
+      "body": "Manage sites, certificates, and DNS from the dashboard.",
+      "cta": "Open dashboard"
+    }
+  }
+}

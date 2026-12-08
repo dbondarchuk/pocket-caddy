@@ -13,21 +13,29 @@ import {
   Workflow,
 } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { NavLink, Outlet } from "react-router-dom";
 import { BrandMark } from "./BrandMark";
+import { LanguageSelect } from "./LanguageSelect";
 import { UnappliedBar } from "./UnappliedBar";
 import { Button } from "./ui";
 
-const nav = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/sites", label: "Sites", icon: Globe2 },
-  { to: "/certs", label: "Certificates", icon: FileKey2 },
-  { to: "/dns", label: "DNS", icon: Workflow },
-  { to: "/config", label: "Config", icon: Shield },
-  { to: "/settings", label: "Settings", icon: Settings2 },
+const nav: Array<{
+  to: string;
+  labelKey: string;
+  icon: typeof LayoutDashboard;
+  end?: boolean;
+}> = [
+  { to: "/", labelKey: "nav.dashboard", icon: LayoutDashboard, end: true },
+  { to: "/sites", labelKey: "nav.sites", icon: Globe2 },
+  { to: "/certs", labelKey: "nav.certs", icon: FileKey2 },
+  { to: "/dns", labelKey: "nav.dns", icon: Workflow },
+  { to: "/config", labelKey: "nav.config", icon: Shield },
+  { to: "/settings", labelKey: "nav.settings", icon: Settings2 },
 ];
 
 export function Layout() {
+  const { t } = useTranslation();
   const { me, refresh } = useAuth();
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
 
@@ -43,10 +51,10 @@ export function Layout() {
             <BrandMark />
             <div>
               <div className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                Homelab
+                {t("common.homelab")}
               </div>
               <div className="text-lg font-semibold tracking-tight">
-                Pocket-Caddy
+                {t("common.brand")}
               </div>
             </div>
           </div>
@@ -70,7 +78,7 @@ export function Layout() {
                 }
               >
                 <Icon className="size-4 opacity-80 transition-transform group-hover:scale-110" />
-                {item.label}
+                {t(item.labelKey)}
               </NavLink>
             );
           })}
@@ -82,20 +90,21 @@ export function Layout() {
               me.user ? (
                 me.user.email || me.user.name || me.user.sub
               ) : (
-                "Signed out"
+                t("common.signedOut")
               )
             ) : (
               <NavLink to="/settings" className="hover:text-foreground">
-                Auth disabled · set up
+                {t("common.authDisabledSetup")}
               </NavLink>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <LanguageSelect compact />
             <Button
               variant="outline"
               size="icon"
               onClick={() => setTheme(toggleTheme())}
-              aria-label="Toggle theme"
+              aria-label={t("common.toggleTheme")}
             >
               {theme === "dark" ? (
                 <Sun className="size-4" />
@@ -113,14 +122,14 @@ export function Layout() {
                 }}
               >
                 <LogOut className="size-4" />
-                Logout
+                {t("common.logout")}
               </Button>
             ) : me?.authEnabled ? (
               <Button
                 size="sm"
                 onClick={() => (window.location.href = "/api/auth/login")}
               >
-                Login
+                {t("common.login")}
               </Button>
             ) : null}
           </div>
@@ -131,14 +140,15 @@ export function Layout() {
         <header className="flex items-center justify-between border-b border-border/70 bg-background/60 px-4 py-3 backdrop-blur-xl md:hidden">
           <div className="flex items-center gap-2 font-semibold">
             <BrandMark size="sm" className="rounded-lg" />
-            Pocket-Caddy
+            {t("common.brand")}
           </div>
           <div className="flex items-center gap-1.5">
+            <LanguageSelect compact />
             <Button
               variant="outline"
               size="icon"
               onClick={() => setTheme(toggleTheme())}
-              aria-label="Toggle theme"
+              aria-label={t("common.toggleTheme")}
             >
               {theme === "dark" ? (
                 <Sun className="size-4" />
@@ -150,7 +160,7 @@ export function Layout() {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Logout"
+                aria-label={t("common.logout")}
                 onClick={async () => {
                   await fetch("/api/auth/logout", { method: "POST" });
                   await refresh();
@@ -163,7 +173,7 @@ export function Layout() {
                 size="sm"
                 onClick={() => (window.location.href = "/api/auth/login")}
               >
-                Login
+                {t("common.login")}
               </Button>
             ) : null}
           </div>
@@ -187,7 +197,7 @@ export function Layout() {
                 }
               >
                 <Icon className="size-3.5" />
-                {item.label}
+                {t(item.labelKey)}
               </NavLink>
             );
           })}

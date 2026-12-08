@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { AppContext } from "./app/context.js";
 import { AuditService } from "./audit/log.js";
 import { SessionService } from "./auth/session.js";
+import { UserPrefsService } from "./auth/userPrefs.js";
 import { loadEnv, parseListenAddr } from "./config/env.js";
 import { SettingsStore } from "./config/settings.js";
 import { createDb } from "./db/client.js";
@@ -30,6 +31,7 @@ async function main() {
   const audit = new AuditService(db);
   const onboarding = new OnboardingService(db);
   const sessions = new SessionService(db);
+  const userPrefs = new UserPrefsService(db);
   const sites = new SitesService(db, audit);
   const dns = new DnsService(
     db,
@@ -45,6 +47,7 @@ async function main() {
     audit,
     onboarding,
     sessions,
+    userPrefs,
     sites,
     dns,
   };

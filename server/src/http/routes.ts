@@ -8,6 +8,7 @@ import {
   createPocketIdFromSettings,
 } from "../app/context.js";
 import { finishOidcLogin, startOidcLogin } from "../auth/oidc.js";
+import { isSupportedLocale, SUPPORTED_LOCALES } from "../auth/userPrefs.js";
 import {
   ensurePocketCaddyOidcLogos,
   resolvePocketCaddyLogos,
@@ -1149,6 +1150,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/auth/me", async (req) => {
     const settings = ctx.settings.getAll();
+    const locale = req.sessionUser
+      ? ctx.userPrefs.getLocale(req.sessionUser.userSub)
+      : null;
+
     return {
       authEnabled: settings.authEnabled,
       authVerified: settings.authVerified,
@@ -1159,9 +1164,35 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
             name: req.sessionUser.name,
             groups: req.sessionUser.groups,
             csrfToken: req.sessionUser.csrfToken,
+            locale,
           }
         : null,
     };
+  });
+
+  app.patch("/api/auth/prefs", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = (req.body ?? {}) as { locale?: string };
+    const locale = typeof body.locale === "string" ? body.locale.trim() : "";
+    if (!isSupportedLocale(locale)) {
+      return reply.code(400).send({
+        error: `Unsupported locale. Use: ${SUPPORTED_LOCALES.join(", ")}`,
+      });
+    }
+
+    const saved = ctx.userPrefs.setLocale(req.sessionUser!.userSub, locale);
+    ctx.audit.record(
+      "auth.prefs.update",
+      { locale: saved },
+      req.sessionUser!.email ?? undefined,
+    );
+
+    return { locale: saved };
   });
 
   app.post("/api/auth/logout", async (req, reply) => {

@@ -1,0 +1,158 @@
+{
+  "language": {
+    "label": "Мова"
+  },
+  "common": {
+    "brand": "Pocket-Caddy",
+    "homelab": "Homelab",
+    "continue": "Далі",
+    "logout": "Вийти",
+    "login": "Увійти",
+    "toggleTheme": "Перемкнути тему",
+    "signedOut": "Ви не увійшли",
+    "authDisabledSetup": "Auth вимкнено · налаштувати",
+    "connectionFailed": "Не вдалося підключитися",
+    "command": "Команда"
+  },
+  "nav": {
+    "dashboard": "Огляд",
+    "sites": "Сайти",
+    "certs": "Сертифікати",
+    "dns": "DNS",
+    "config": "Конфіг",
+    "settings": "Налаштування"
+  },
+  "login": {
+    "title": "Pocket-Caddy",
+    "subtitle": "Увійдіть через Pocket ID, щоб продовжити.",
+    "cta": "Продовжити з Pocket ID"
+  },
+  "setup": {
+    "wizard": "Майстер налаштування"
+  },
+  "settings": {
+    "languageTitle": "Мова",
+    "languageDescription": "Мова інтерфейсу Pocket-Caddy. Зберігається в обліковому записі після входу; інакше лише в цьому браузері."
+  },
+
+  "sites": {
+    "title": "Сайти",
+    "description": "Зворотні проксі та редіректи з опційним Pocket ID OIDC або forward auth.",
+    "badges": {
+      "enabled": "Увімкнено",
+      "disabled": "Вимкнено",
+      "proxy": "Проксі",
+      "redirect": "Редірект",
+      "http": "HTTP",
+      "ssl": "SSL",
+      "forceSsl": "Force SSL",
+      "hsts": "HSTS",
+      "noWs": "Без WS",
+      "websockets": "WebSockets",
+      "noAuth": "Без Auth",
+      "forwardAuth": "Forward Auth",
+      "ownOidc": "Власний OIDC",
+      "unmanaged": "Некерований",
+      "missingOidc": "Немає OIDC у Pocket ID"
+    }
+  },
+  "onboarding": {
+    "heroTitle": "Налаштування Pocket-Caddy",
+    "heroSubtitle": "Підключіть Caddy і Pocket ID. Можна зупинитися будь-коли — прогрес зберігається.",
+    "steps": {
+      "welcome": "Вітання",
+      "caddy": "Caddy",
+      "pocketid": "Pocket ID",
+      "auth": "Auth",
+      "complete": "Готово"
+    },
+    "welcome": {
+      "title": "Ласкаво просимо",
+      "body": "Pocket-Caddy керує Caddy віддалено через mTLS і інтегрується з Pocket ID для автентифікації. Збірка Caddy має містити <code>caddy-security</code> і ваші DNS-модулі.",
+      "cta": "Почати"
+    },
+    "caddy": {
+      "title": "Підключити Caddy",
+      "subtitle": "Використайте наявний Remote Admin або згенеруйте bootstrap-файли для чистої установки.",
+      "tabExisting": "Наявний",
+      "tabBootstrap": "Bootstrap",
+      "adminApiUrl": "URL Admin API",
+      "clientCert": "Клієнтський сертифікат (PEM)",
+      "clientKey": "Приватний ключ клієнта (PEM)",
+      "caCertOptional": "Сертифікат CA (необовʼязково)",
+      "caCertHint": "Потрібен для перевірки внутрішніх identity-сертифікатів.",
+      "testContinue": "Перевірити і продовжити",
+      "connected": "Підключено до Caddy {{version}}",
+      "mtlsAlert": "Remote Admin API Caddy використовує mTLS. <strong>Identity hostname</strong> — імʼя в <em>серверному</em> сертифікаті admin-слухача, яке ви вкажете в Admin API URL (наприклад <code>{{example}}</code>). Це не домен сайту, якщо ви навмисно не використовуєте те саме імʼя.",
+      "adminIdentity": "Hostname ідентичності admin",
+      "adminIdentityHint": "DNS-імʼя (або локальний hostname), яке резолвиться до хоста Caddy з Pocket-Caddy. Приклади: caddy-admin.home.arpa, caddy.lan або admin.caddy.example.com. Уникайте голих IP — Caddy identity очікує hostname.",
+      "identityMode": "Режим ідентичності",
+      "identityModeInternalHint": "Найкраще для homelab. Caddy видає власний admin-сертифікат з внутрішнім CA. Після bootstrap зазвичай вставте цей CA в «Сертифікат CA», щоб Pocket-Caddy довіряв серверу.",
+      "identityModeAcmeHint": "Коли identity hostname — реальне публічне DNS-імʼя. Caddy отримує публічний сертифікат (Let’s Encrypt). Спочатку спрямуйте DNS на Caddy; для приватного admin-hostname часто потрібен DNS-01.",
+      "identityInternal": "Внутрішній CA — приватний/homelab hostname (рекомендовано на старті)",
+      "identityAcme": "Публічний ACME — публічне DNS-імʼя з Let’s Encrypt",
+      "acmeEmail": "Email для ACME",
+      "acmeEmailRequiredHint": "Обовʼязково для Let’s Encrypt на admin identity. Також використовується пізніше для TLS сайтів.",
+      "acmeEmailOptionalHint": "Зараз необовʼязково (внутрішній CA). Зберігається для TLS сайтів / Let’s Encrypt пізніше.",
+      "whatToEnter": "Що вводити",
+      "tipHomelab": "Homelab / Tailscale / LAN: локальне імʼя на кшталт <code>caddy-admin.home.arpa</code> і <strong>Внутрішній CA</strong>.",
+      "tipPublic": "Публічний hostname під вашим контролем: напр. <code>admin.caddy.example.com</code> і <strong>Публічний ACME</strong> (DNS має вказувати на цей Caddy).",
+      "tipLocalhost": "Залиште звичайний Admin API на localhost; відкривайте лише remote-слухач (за замовчуванням <code>:2021</code>) у довіреній мережі.",
+      "generateBootstrap": "Згенерувати bootstrap",
+      "bootstrapGenerated": "Bootstrap згенеровано. Застосуйте його на хості Caddy, потім перевірте зʼєднання.",
+      "verifyTitle": "Перевірити зʼєднання",
+      "verifyBody": "Після застосування конфігу на Caddy перевірте mTLS перед продовженням.",
+      "credsSaved": " Клієнтський сертифікат/ключ збережено на сервері й переживають перезавантаження сторінки.",
+      "adminUrlHint": "Має бути доступний із сервера Pocket-Caddy (не лише з браузера). Краще LAN IP, ніж .local, якщо DNS не працює в Node.",
+      "issuerHelpTitle": "Чому зʼявляється UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+      "issuerHelpBody": "З <strong>внутрішнім CA</strong> remote admin-сертифікат Caddy підписаний локальним CA Caddy. Ваша машина ще не довіряє цьому CA — вставте <strong>кореневий</strong> сертифікат Caddy нижче (не клієнтський).",
+      "exportCa": "На хості Caddy — експорт кореневого CA",
+      "checkListening": "На хості Caddy — перевірити, що :2021 слухає",
+      "inspectAdmin": "На хості Caddy — переглянути admin-конфіг",
+      "serverCa": "Сертифікат CA сервера Caddy",
+      "serverCaHint": "Вставте PEM root_certificate з команди експорту. Обовʼязково для режиму внутрішнього CA.",
+      "connectedSecurityWarn": "Підключено до Caddy {{version}} — попередження: caddy-security не виявлено.",
+      "connectedOk": "Підключено до Caddy {{version}}.",
+      "testAgain": "Перевірити знову",
+      "testConnection": "Перевірити зʼєднання",
+      "continueLocked": "«Далі» розблокується після успішної перевірки зʼєднання.",
+      "adminApiUrlLabel": "URL Admin API"
+    },
+    "pocketid": {
+      "title": "Підключити Pocket ID",
+      "subtitle": "Підключіть наявний інстанс або прокиньте HTTPS для нової установки через Caddy.",
+      "tabExisting": "У мене є Pocket ID",
+      "tabNew": "Нова установка",
+      "url": "URL Pocket ID",
+      "apiKey": "API-ключ",
+      "validateContinue": "Перевірити і продовжити",
+      "connected": "Pocket ID підключено",
+      "publicHostname": "Публічний hostname",
+      "upstream": "Upstream (внутрішній)",
+      "newAlert": "Не ставте forward-auth перед Pocket ID. Завершіть його admin-налаштування, створіть API-ключ, потім перевірте на вкладці «У мене є Pocket ID».",
+      "provisionProxy": "Створити HTTPS-проксі",
+      "proxyProvisioned": "Проксі створено. Завершіть налаштування Pocket ID, потім перевірте."
+    },
+    "auth": {
+      "title": "Захистити Pocket-Caddy",
+      "subtitle": "Опційно вимагайте вхід через Pocket ID. Можна пропустити й увімкнути пізніше.",
+      "verified": "Вхід через Pocket ID підтверджено{{client}}. Увімкніть auth, щоб завершити налаштування, або пропустіть і увімкніть пізніше в Налаштуваннях.",
+      "verifiedClient": " для клієнта {{id}}…",
+      "allowedGroup": "Дозволена група (необовʼязково)",
+      "anyUser": "Будь-який автентифікований користувач",
+      "linkOidc": "Привʼязати OIDC-клієнт",
+      "provisionOidc": "Створити OIDC-клієнт",
+      "testLogin": "Тестовий вхід Pocket ID",
+      "enableFinish": "Увімкнути auth і завершити",
+      "testLoginHint": "Спочатку виконайте тестовий вхід, перш ніж увімкнути auth.",
+      "skip": "Пропустити — відкрити дашборд",
+      "linkedExisting": "Привʼязано наявний OIDC-клієнт (callback {{uri}}). Зробіть тестовий вхід, потім увімкніть auth.",
+      "createdOidc": "Створено OIDC-клієнт (callback {{uri}}). Зробіть тестовий вхід, потім увімкніть auth."
+    },
+    "complete": {
+      "title": "Готово",
+      "body": "Керуйте сайтами, сертифікатами та DNS з дашборду.",
+      "cta": "Відкрити дашборд"
+    }
+  }
+}
