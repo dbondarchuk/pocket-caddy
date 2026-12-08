@@ -7,7 +7,11 @@ import {
   createCaddyFromSettings,
   createPocketIdFromSettings,
 } from "../app/context.js";
-import { finishOidcLogin, startOidcLogin } from "../auth/oidc.js";
+import {
+  finishOidcLogin,
+  formatOidcError,
+  startOidcLogin,
+} from "../auth/oidc.js";
 import { isSupportedLocale, SUPPORTED_LOCALES } from "../auth/userPrefs.js";
 import {
   ensurePocketCaddyOidcLogos,
@@ -1138,13 +1142,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
       return reply.redirect("/");
     } catch (err) {
+      const message = formatOidcError(err);
       ctx.audit.record("auth.login_failed", {
-        error: err instanceof Error ? err.message : String(err),
+        error: message,
+        callbackBase: publicBase,
+        redirectUri,
       });
 
-      return reply
-        .code(401)
-        .send(err instanceof Error ? err.message : "OIDC login failed");
+      return reply.code(401).send(message);
     }
   });
 

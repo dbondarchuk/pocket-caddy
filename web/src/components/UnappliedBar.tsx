@@ -1,8 +1,10 @@
 import { cn } from "@/lib/cn";
 import { usePending } from "@/state/pending";
 import { Loader2, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 export function UnappliedBar() {
+  const { t } = useTranslation();
   const { count, items, busy, error, apply, discard, clearError } =
     usePending();
 
@@ -10,10 +12,10 @@ export function UnappliedBar() {
 
   const label =
     count === 1
-      ? "You have 1 unapplied change"
+      ? t("pending.one")
       : count > 1
-        ? `You have ${count} unapplied changes`
-        : "Apply failed";
+        ? t("pending.many", { count })
+        : t("pending.applyFailed");
 
   return (
     <div
@@ -33,7 +35,7 @@ export function UnappliedBar() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <p className="text-sm font-semibold text-destructive">
-                  Couldn’t apply changes
+                  {t("pending.couldNotApply")}
                 </p>
                 <p className="whitespace-pre-wrap break-words text-sm leading-snug text-destructive/95">
                   {error}
@@ -41,7 +43,7 @@ export function UnappliedBar() {
               </div>
               <button
                 type="button"
-                aria-label="Dismiss error"
+                aria-label={t("common.dismissError")}
                 className="shrink-0 rounded-md p-1 text-destructive/80 hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => clearError()}
               >
@@ -62,7 +64,9 @@ export function UnappliedBar() {
             {items[0]?.title ? (
               <div className="truncate text-xs text-muted-foreground">
                 {items[0].title}
-                {count > 1 ? ` +${count - 1} more` : ""}
+                {count > 1
+                  ? ` ${t("common.moreCount", { count: count - 1 })}`
+                  : ""}
               </div>
             ) : null}
           </div>
@@ -75,7 +79,7 @@ export function UnappliedBar() {
             onClick={() => void discard().catch(() => undefined)}
             className="shrink-0 rounded-full px-3 py-2 text-sm font-medium text-foreground/90 transition-colors hover:bg-accent disabled:opacity-50"
           >
-            Discard
+            {t("common.discard")}
           </button>
           <button
             type="button"
@@ -84,7 +88,7 @@ export function UnappliedBar() {
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            Apply
+            {t("common.apply")}
           </button>
         </div>
       </div>

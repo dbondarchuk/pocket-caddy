@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ImageOff, Search, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export type SiteIconValue = {
   iconUrl: string;
@@ -73,6 +74,7 @@ export function SiteIconPicker({
   onChange: (next: SiteIconValue) => void;
   clientName?: string;
 }) {
+  const { t } = useTranslation();
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -153,7 +155,7 @@ export function SiteIconPicker({
 
           setPresets([]);
           setPresetsQuery(q);
-          setError(e.message || "Could not load icons");
+          setError(e.message || t("siteIcon.loadError"));
         })
         .finally(() => {
           if (id === requestId.current) setLoading(false);
@@ -161,7 +163,7 @@ export function SiteIconPicker({
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [open, search, pastedUrl]);
+  }, [open, search, pastedUrl, t]);
 
   function selectPreset(preset: LogoPreset) {
     onChange({
@@ -204,12 +206,20 @@ export function SiteIconPicker({
           aria-controls={panelId}
           onClick={() => setOpen((v) => !v)}
           className="group relative flex size-16 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-muted/30 shadow-sm outline-none ring-offset-background transition hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring"
-          title="Choose icon"
+          title={t("siteIcon.choose")}
         >
           {hasIcon ? (
             <div className="grid size-full grid-cols-2">
-              <IconTile src={lightSrc} label="Light" className="bg-white" />
-              <IconTile src={darkSrc} label="Dark" className="bg-zinc-900" />
+              <IconTile
+                src={lightSrc}
+                label={t("siteIcon.light")}
+                className="bg-white"
+              />
+              <IconTile
+                src={darkSrc}
+                label={t("siteIcon.dark")}
+                className="bg-zinc-900"
+              />
             </div>
           ) : (
             <span className="flex size-full items-center justify-center text-lg font-semibold text-muted-foreground">
@@ -218,10 +228,9 @@ export function SiteIconPicker({
           )}
         </button>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Icon</p>
+          <p className="text-sm font-medium">{t("siteIcon.label")}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Search Pocket ID’s icon library, or paste an image URL. Synced to
-            the OIDC client on save.
+            {t("siteIcon.hint")}
           </p>
           {hasIcon ? (
             <Button
@@ -232,7 +241,7 @@ export function SiteIconPicker({
               onClick={clear}
             >
               <X className="size-3.5" />
-              Remove
+              {t("siteIcon.remove")}
             </Button>
           ) : null}
         </div>
@@ -255,7 +264,7 @@ export function SiteIconPicker({
                   setOpen(false);
                 }
               }}
-              placeholder="Search icons or paste URL"
+              placeholder={t("siteIcon.searchPlaceholder")}
               className="h-8 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
               autoFocus
             />
@@ -273,9 +282,9 @@ export function SiteIconPicker({
                   }}
                 >
                   <div className="mb-1 h-12 rounded-md bg-white">
-                    <IconTile src={pastedUrl} label="Light" />
+                    <IconTile src={pastedUrl} label={t("siteIcon.light")} />
                   </div>
-                  Use as light
+                  {t("siteIcon.useLight")}
                 </button>
                 <button
                   type="button"
@@ -286,24 +295,24 @@ export function SiteIconPicker({
                   }}
                 >
                   <div className="mb-1 h-12 rounded-md bg-zinc-900">
-                    <IconTile src={pastedUrl} label="Dark" />
+                    <IconTile src={pastedUrl} label={t("siteIcon.dark")} />
                   </div>
-                  Use as dark
+                  {t("siteIcon.useDark")}
                 </button>
               </div>
             ) : (
               <>
                 {loading && presets.length === 0 ? (
                   <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-                    Searching…
+                    {t("siteIcon.searching")}
                   </p>
                 ) : null}
                 {!loading && presets.length === 0 && presetsQuery !== null ? (
                   <p className="px-2 py-6 text-center text-xs text-muted-foreground">
                     {error ||
                       (presetsQuery
-                        ? `No icons match “${presetsQuery}”`
-                        : "No icons available (is Pocket ID’s icon library enabled?)")}
+                        ? t("siteIcon.noResults")
+                        : t("siteIcon.noneAvailable"))}
                   </p>
                 ) : null}
                 <div className="grid grid-cols-3 gap-1.5">
@@ -335,16 +344,7 @@ export function SiteIconPicker({
           </div>
 
           <div className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
-            Icons from{" "}
-            <a
-              href="https://selfh.st/icons"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline-offset-2 hover:underline"
-            >
-              selfh.st
-            </a>{" "}
-            via Pocket ID
+            {t("siteIcon.footer")}
           </div>
         </div>
       ) : null}

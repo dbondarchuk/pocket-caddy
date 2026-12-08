@@ -38,9 +38,11 @@ import { api } from "@/lib/api";
 import { parseUpstream } from "@/lib/upstream";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
 export function SiteCreatePage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const errorRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -169,7 +171,7 @@ export function SiteCreatePage() {
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      setError(message || "Failed to create site");
+      setError(message || t("siteForm.createFailed"));
       requestAnimationFrame(() => {
         errorRef.current?.scrollIntoView({
           behavior: "smooth",
@@ -184,45 +186,43 @@ export function SiteCreatePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Create site"
-        description="Add a reverse-proxy or host-level redirect on Caddy."
+        title={t("siteForm.createTitle")}
+        description={t("siteForm.createDescription")}
         action={
           <Link
             to="/sites"
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            Back to sites
+            {t("siteForm.backToSites")}
           </Link>
         }
       />
 
       {createdSecret ? (
         <Alert tone="success">
-          <p className="font-medium">
-            Site created — copy the OIDC client secret now.
-          </p>
+          <p className="font-medium">{t("siteForm.createdSecret")}</p>
           <code className="mt-2 block break-all text-xs">{createdSecret}</code>
           <Button
             className="mt-3"
             size="sm"
             onClick={() => navigate("/sites", { replace: true })}
           >
-            Done — go to sites
+            {t("siteForm.doneGoSites")}
           </Button>
         </Alert>
       ) : null}
 
       <Card>
         <CardHeader
-          title="Name"
-          description="Display name and icon. Synced to the Pocket ID OIDC client when auth is enabled."
+          title={t("siteForm.nameCard")}
+          description={t("siteForm.nameCardHint")}
         />
         <CardBody>
           {error ? (
             <div ref={errorRef} className="mb-4">
               <Alert tone="danger">
-                <p className="font-medium">Couldn’t create site</p>
+                <p className="font-medium">{t("siteForm.couldNotCreate")}</p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm">
                   {error}
                 </p>
@@ -239,7 +239,7 @@ export function SiteCreatePage() {
               clientName={name || hostname}
             />
           </div>
-          <Field label="Name">
+          <Field label={t("siteForm.name")}>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -251,20 +251,20 @@ export function SiteCreatePage() {
       </Card>
 
       <Card>
-        <CardHeader title="Site details" />
+        <CardHeader title={t("siteForm.details")} />
         <CardBody>
-          <Field label="Kind">
+          <Field label={t("siteForm.kind")}>
             <Select
               value={kind}
               onChange={(e) => setKind(e.target.value as "proxy" | "redirect")}
             >
-              <option value="proxy">Proxy</option>
-              <option value="redirect">Redirect</option>
+              <option value="proxy">{t("siteForm.kindProxy")}</option>
+              <option value="redirect">{t("siteForm.kindRedirect")}</option>
             </Select>
           </Field>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Hostname">
+            <Field label={t("siteForm.hostname")}>
               <Input
                 value={hostname}
                 onChange={(e) => setHostname(e.target.value)}
@@ -278,10 +278,7 @@ export function SiteCreatePage() {
                 placeholder="app:3000"
               />
             ) : (
-              <Field
-                label="Target URL"
-                hint="Absolute URL, e.g. https://new.example.com"
-              >
+              <Field label={t("siteForm.targetUrl")}>
                 <Input
                   value={redirectUrl}
                   onChange={(e) => setRedirectUrl(e.target.value)}
@@ -296,12 +293,11 @@ export function SiteCreatePage() {
           {kind === "redirect" ? (
             <div className="mb-4 space-y-1">
               <SwitchRow
-                label="Preserve path & query"
-                description="Append the request path and query string onto the target URL."
+                label={t("siteForm.preservePath")}
                 checked={redirectPreservePath}
                 onChange={setRedirectPreservePath}
               />
-              <Field label="Status code">
+              <Field label={t("siteForm.statusCode")}>
                 <Select
                   value={String(redirectStatusCode)}
                   onChange={(e) =>
@@ -310,10 +306,10 @@ export function SiteCreatePage() {
                     )
                   }
                 >
-                  <option value="301">301 Permanent</option>
-                  <option value="302">302 Found</option>
-                  <option value="307">307 Temporary</option>
-                  <option value="308">308 Permanent</option>
+                  <option value="301">{t("siteForm.status301")}</option>
+                  <option value="302">{t("siteForm.status302")}</option>
+                  <option value="307">{t("siteForm.status307")}</option>
+                  <option value="308">{t("siteForm.status308")}</option>
                 </Select>
               </Field>
             </div>
@@ -336,12 +332,12 @@ export function SiteCreatePage() {
             <>
               <details className="mb-4 rounded-xl border border-border/80 bg-muted/20 px-4 py-3">
                 <summary className="cursor-pointer text-sm font-medium">
-                  Advanced
+                  {t("siteForm.advanced")}
                 </summary>
                 <div className="mt-3 space-y-1">
                   <Field
-                    label="Redirect / to"
-                    hint="Leave empty to proxy /. Example: /admin for Pi-hole."
+                    label={t("siteForm.rootRedirect")}
+                    hint={t("siteForm.rootRedirectHint")}
                   >
                     <Input
                       value={rootRedirect}
@@ -352,8 +348,8 @@ export function SiteCreatePage() {
                     />
                   </Field>
                   <Field
-                    label="Custom request headers"
-                    hint="Sent to the upstream. For forward auth: {http.auth.user.username} / .groups / .email / .name."
+                    label={t("siteForm.customHeaders")}
+                    hint={t("siteForm.customHeadersHint")}
                   >
                     <div className="space-y-3">
                       <HeaderPairsEditor
@@ -373,24 +369,24 @@ export function SiteCreatePage() {
                           )
                         }
                       >
-                        Add forwarded identity headers
+                        {t("siteForm.addIdentityHeaders")}
                       </Button>
                     </div>
                   </Field>
                 </div>
               </details>
 
-              <Field label="Auth mode">
+              <Field label={t("siteForm.authMode")}>
                 <Select
                   value={authMode}
                   onChange={(e) =>
                     setAuthMode(e.target.value as typeof authMode)
                   }
                 >
-                  <option value="none">No auth (plain reverse proxy)</option>
-                  <option value="app_oidc">App has its own OIDC</option>
+                  <option value="none">{t("siteForm.authNone")}</option>
+                  <option value="app_oidc">{t("siteForm.authAppOidc")}</option>
                   <option value="forward_auth">
-                    Forward auth via caddy-security + Pocket ID
+                    {t("siteForm.authForward")}
                   </option>
                 </Select>
               </Field>
@@ -404,18 +400,15 @@ export function SiteCreatePage() {
                       checked={bootstrapOidc}
                       onChange={(e) => setBootstrapOidc(e.target.checked)}
                     />
-                    Bootstrap Pocket ID OIDC client for this app
+                    {t("siteForm.bootstrapOidc")}
                   </label>
                   {bootstrapOidc ? (
-                    <Field
-                      label="Callback URLs"
-                      hint="URL(s) provided by your client. Wildcards are supported."
-                    >
+                    <Field label={t("siteForm.callbacks")}>
                       <StringListEditor
                         values={oidcCallbacks}
                         onChange={setOidcCallbacks}
                         placeholder={`https://${hostname || "app.example.com"}/oauth/callback`}
-                        addLabel="Add callback URL"
+                        addLabel={t("common.add")}
                       />
                     </Field>
                   ) : null}
@@ -428,26 +421,26 @@ export function SiteCreatePage() {
                     value={pocketIdClientId}
                     onChange={setPocketIdClientId}
                   />
-                  <Field label="Protect mode">
+                  <Field label={t("siteForm.protectMode")}>
                     <Select
                       value={protectMode}
                       onChange={(e) =>
                         setProtectMode(e.target.value as typeof protectMode)
                       }
                     >
-                      <option value="all">Protect all paths</option>
+                      <option value="all">{t("siteForm.protectAll")}</option>
                       <option value="include">
-                        Protect only matching paths
+                        {t("siteForm.protectInclude")}
                       </option>
                       <option value="exclude">
-                        Protect all except matching paths
+                        {t("siteForm.protectExclude")}
                       </option>
                     </Select>
                   </Field>
                   {protectMode !== "all" ? (
                     <Field
-                      label="Path patterns"
-                      hint="Wildcards are supported, e.g. /api/* or /assets/*"
+                      label={t("siteForm.pathPatterns")}
+                      hint={t("siteForm.pathPatternsHint")}
                     >
                       <StringListEditor
                         values={pathPatterns}
@@ -455,7 +448,7 @@ export function SiteCreatePage() {
                         placeholder={
                           protectMode === "include" ? "/admin/*" : "/assets/*"
                         }
-                        addLabel="Add path pattern"
+                        addLabel={t("common.add")}
                       />
                     </Field>
                   ) : null}
@@ -464,8 +457,8 @@ export function SiteCreatePage() {
 
               {authMode === "app_oidc" || authMode === "forward_auth" ? (
                 <Field
-                  label="Allowed user groups"
-                  hint="Restrict the Pocket ID OIDC client to these groups. Leave empty to allow any authenticated user."
+                  label={t("siteForm.allowedGroups")}
+                  hint={t("siteForm.allowedGroupsHint")}
                 >
                   <GroupTagsInput
                     groups={groups}
@@ -489,15 +482,15 @@ export function SiteCreatePage() {
               }
               onClick={() => void submit()}
             >
-              Create site
+              {t("siteForm.createCta")}
             </Button>
             <Button variant="ghost" onClick={() => navigate("/sites")}>
-              Cancel
+              {t("common.cancel")}
             </Button>
           </div>
           {error ? (
             <p className="mt-3 text-sm text-destructive">
-              Create failed — see the error above.
+              {t("siteForm.createFailedBanner")}
             </p>
           ) : null}
         </CardBody>

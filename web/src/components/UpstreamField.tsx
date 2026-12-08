@@ -3,13 +3,14 @@ import {
   parseUpstream,
   type UpstreamScheme,
 } from "@/lib/upstream";
+import { useTranslation } from "react-i18next";
 import { Field } from "./ui";
 
 export function UpstreamField({
   value,
   onChange,
-  label = "Upstream",
-  hint = "Backend Caddy dials. HTTPS enables TLS (insecure skip verify).",
+  label,
+  hint,
   placeholder = "192.168.0.10:8080",
 }: {
   value: string;
@@ -18,6 +19,10 @@ export function UpstreamField({
   hint?: string;
   placeholder?: string;
 }) {
+  const { t } = useTranslation();
+  const resolvedLabel = label ?? t("upstream.label");
+  const resolvedHint = hint ?? t("upstream.hint");
+
   const parsed = parseUpstream(value);
 
   function setScheme(scheme: UpstreamScheme) {
@@ -29,13 +34,13 @@ export function UpstreamField({
   }
 
   return (
-    <Field label={label} hint={hint}>
+    <Field label={resolvedLabel} hint={resolvedHint}>
       <div className="flex h-10 min-w-0 overflow-hidden rounded-lg border border-input bg-background/70 focus-within:ring-2 focus-within:ring-ring/40">
         <select
           className="h-full w-[5.25rem] shrink-0 cursor-pointer border-0 border-r border-input bg-transparent px-2.5 text-sm outline-none"
           value={parsed.scheme}
           onChange={(e) => setScheme(e.target.value as UpstreamScheme)}
-          aria-label="Upstream scheme"
+          aria-label={t("upstream.schemeAria")}
         >
           <option value="http">http</option>
           <option value="https">https</option>
@@ -45,7 +50,7 @@ export function UpstreamField({
           value={parsed.dial}
           onChange={(e) => setDial(e.target.value)}
           placeholder={placeholder}
-          aria-label="Upstream host and port"
+          aria-label={t("upstream.hostAria")}
           autoComplete="off"
           spellCheck={false}
         />

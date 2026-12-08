@@ -50,6 +50,20 @@ describe("resolvePublicBaseUrl", () => {
     ).toBe("http://127.0.0.1:8080");
   });
 
+  it("ignores IdP Referer on OIDC callback so redirect_uri stays the app host", () => {
+    expect(
+      resolvePublicBaseUrl(
+        fakeReq({
+          referer: "https://id.example.com/authorize",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "caddy.example.com",
+          host: "127.0.0.1:8080",
+        }),
+        { fallback: "https://caddy.example.com" },
+      ),
+    ).toBe("https://caddy.example.com");
+  });
+
   it("builds the OIDC callback path", () => {
     expect(oidcCallbackUrl("https://caddy.example.com")).toBe(
       "https://caddy.example.com/api/auth/callback",

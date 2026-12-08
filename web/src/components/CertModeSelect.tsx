@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Field, Select } from "./ui";
 
 export type CertMode =
@@ -40,6 +41,7 @@ export function CertModeSelect({
   onChange: (next: CertModeValue) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const [options, setOptions] = useState<CertOption[]>([]);
   const [hasDnsProvider, setHasDnsProvider] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,13 +74,13 @@ export function CertModeSelect({
 
   return (
     <Field
-      label="TLS certificate"
+      label={t("certMode.label")}
       hint={
         error
           ? error
           : hasDnsProvider
-            ? "Wildcards need DNS-01. Existing modes reuse Caddy automation policies (no new ACME)."
-            : "Save a DNS provider under DNS to enable new wildcard certificates."
+            ? t("certMode.hintWithDns")
+            : t("certMode.hintNoDns")
       }
     >
       <Select

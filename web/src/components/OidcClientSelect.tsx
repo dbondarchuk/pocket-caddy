@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Field, Select } from "./ui";
 
 export type OidcClientOption = {
@@ -12,14 +13,17 @@ export type OidcClientOption = {
 export function OidcClientSelect({
   value,
   onChange,
-  label = "OIDC client",
-  hint = "Create a new client, or reuse one from Pocket ID (a new secret is minted when the selection changes).",
+  label,
+  hint,
 }: {
   value: string;
   onChange: (clientId: string) => void;
   label?: string;
   hint?: string;
 }) {
+  const { t } = useTranslation();
+  const resolvedLabel = label ?? t("oidcSelect.label");
+  const resolvedHint = hint ?? t("oidcSelect.hint");
   const [clients, setClients] = useState<OidcClientOption[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,16 +36,19 @@ export function OidcClientSelect({
   const known = clients.some((c) => c.id === value);
 
   return (
-    <Field label={label} hint={error ? error : hint}>
+    <Field label={resolvedLabel} hint={error ? error : resolvedHint}>
       <Select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Create new OIDC client</option>
+        <option value="">{t("oidcSelect.createNew")}</option>
         {value && !known ? (
-          <option value={value}>Linked client — {value.slice(0, 8)}…</option>
+          <option value={value}>
+            {t("oidcSelect.linked", { id: `${value.slice(0, 8)}…` })}
+          </option>
         ) : null}
         {clients.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
-            {c.isPublic ? " (public)" : ""} — {c.id.slice(0, 8)}…
+            {c.isPublic ? ` ${t("oidcSelect.public")}` : ""} —{" "}
+            {c.id.slice(0, 8)}…
           </option>
         ))}
       </Select>

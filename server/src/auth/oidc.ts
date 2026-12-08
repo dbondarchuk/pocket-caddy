@@ -8,6 +8,23 @@ export type OidcConfig = {
   redirectUri: string;
 };
 
+/** Prefer OAuth error codes/descriptions when openid-client throws ResponseBodyError. */
+export function formatOidcError(err: unknown): string {
+  if (!err || typeof err !== "object") return String(err);
+
+  const e = err as {
+    message?: string;
+    error?: string;
+    error_description?: string;
+  };
+
+  if (e.error) {
+    return e.error_description ? `${e.error}: ${e.error_description}` : e.error;
+  }
+
+  return err instanceof Error ? err.message : String(err);
+}
+
 export type OidcStart = {
   authorizationUrl: string;
   state: string;

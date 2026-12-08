@@ -1,6 +1,7 @@
 import { cn } from "@/lib/cn";
 import { Check, ChevronsUpDown, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "./ui";
 
 export type PocketGroup = {
@@ -28,8 +29,10 @@ export function GroupTagsInput({
   groups,
   value,
   onChange,
-  placeholder = "Add group…",
+  placeholder,
 }: GroupTagsInputProps) {
+  const { t } = useTranslation();
+  const resolvedPlaceholder = placeholder ?? t("groups.addPlaceholder");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -85,7 +88,7 @@ export function GroupTagsInput({
           className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
           onClick={() => setOpen((o) => !o)}
         >
-          {placeholder}
+          {resolvedPlaceholder}
           <ChevronsUpDown className="size-3 opacity-60" />
         </button>
       </div>
@@ -96,15 +99,15 @@ export function GroupTagsInput({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search groups…"
+            placeholder={t("groups.searchPlaceholder")}
             className="w-full border-b border-border bg-transparent px-3 py-2 text-sm outline-none"
           />
           <ul className="max-h-48 overflow-auto py-1">
             {available.length === 0 ? (
               <li className="px-3 py-2 text-sm text-muted-foreground">
                 {groups.length === 0
-                  ? "No groups loaded from Pocket ID"
-                  : "No matching groups"}
+                  ? t("groups.noneLoaded")
+                  : t("groups.noMatch")}
               </li>
             ) : (
               available.map((g) => (
@@ -131,7 +134,7 @@ export function GroupTagsInput({
               className="w-full"
               onClick={() => setOpen(false)}
             >
-              Close
+              {t("common.close")}
             </Button>
           </div>
         </div>

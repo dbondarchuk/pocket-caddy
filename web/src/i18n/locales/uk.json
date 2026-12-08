@@ -30,11 +30,6 @@
   "setup": {
     "wizard": "Майстер налаштування"
   },
-  "settings": {
-    "languageTitle": "Мова",
-    "languageDescription": "Мова інтерфейсу Pocket-Caddy. Зберігається в обліковому записі після входу; інакше лише в цьому браузері."
-  },
-
   "sites": {
     "title": "Сайти",
     "description": "Зворотні проксі та редіректи з опційним Pocket ID OIDC або forward auth.",

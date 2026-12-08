@@ -12,6 +12,7 @@ import {
 import { api } from "@/lib/api";
 import { notifyPendingChanged } from "@/state/pending";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 type Provider = {
   id: string;
@@ -34,6 +35,7 @@ type Provider = {
 };
 
 export function DnsPage() {
+  const { t } = useTranslation();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>(
     {},
@@ -76,10 +78,7 @@ export function DnsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="DNS providers"
-        description="Saving stores credentials and immediately applies the provider to Caddy for ACME DNS-01."
-      />
+      <PageHeader title={t("dns.title")} description={t("dns.description")} />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
       {message ? <Alert tone="success">{message}</Alert> : null}
@@ -93,9 +92,9 @@ export function DnsPage() {
               action={
                 <div className="flex flex-wrap items-center gap-2">
                   {p.appliedToCaddy ? (
-                    <Badge tone="success">applied</Badge>
+                    <Badge tone="success">{t("dns.applied")}</Badge>
                   ) : null}
-                  {p.configured ? <Badge>saved</Badge> : null}
+                  {p.configured ? <Badge>{t("dns.saved")}</Badge> : null}
                   <Badge
                     tone={
                       p.status === "available"
@@ -121,7 +120,7 @@ export function DnsPage() {
                   label={f.label}
                   hint={
                     f.secret && p.secretFieldsSet.includes(f.key)
-                      ? "Leave blank to keep the saved secret"
+                      ? t("dns.keepSecret")
                       : undefined
                   }
                 >
@@ -160,7 +159,7 @@ export function DnsPage() {
                         },
                       });
 
-                      setMessage(`Saved and applied ${p.name} to Caddy.`);
+                      setMessage(t("dns.savedApplied", { name: p.name }));
                       await load();
                       notifyPendingChanged();
                     } catch (e) {
@@ -170,14 +169,14 @@ export function DnsPage() {
                     }
                   }}
                 >
-                  Save & apply
+                  {t("dns.saveApply")}
                 </Button>
                 {p.configured ? (
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={async () => {
-                      if (!confirm(`Remove saved ${p.name} credentials?`))
+                      if (!confirm(t("dns.clearConfirm", { name: p.name })))
                         return;
 
                       setBusyId(`${p.id}-del`);
@@ -186,7 +185,7 @@ export function DnsPage() {
                           method: "DELETE",
                         });
 
-                        setMessage(`Cleared ${p.name}`);
+                        setMessage(t("dns.cleared", { name: p.name }));
                         await load();
                         notifyPendingChanged();
                       } catch (e) {
@@ -196,15 +195,14 @@ export function DnsPage() {
                       }
                     }}
                   >
-                    Clear
+                    {t("dns.clear")}
                   </Button>
                 ) : null}
               </div>
 
               {p.status === "missing" ? (
                 <Alert tone="danger">
-                  Module not detected in your Caddy build. Rebuild with{" "}
-                  <code className="text-xs">{p.xcaddyPackage}</code>.
+                  {t("dns.moduleMissing", { module: p.xcaddyPackage })}
                 </Alert>
               ) : null}
             </CardBody>

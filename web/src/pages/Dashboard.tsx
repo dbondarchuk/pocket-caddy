@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 type Dashboard = {
@@ -38,6 +39,7 @@ type Dashboard = {
 };
 
 export function DashboardPage() {
+  const { t } = useTranslation();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,21 +52,23 @@ export function DashboardPage() {
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!data) {
     return (
-      <p className="animate-pulse text-muted-foreground">Loading dashboard…</p>
+      <p className="animate-pulse text-muted-foreground">
+        {t("dashboard.loading")}
+      </p>
     );
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dashboard"
-        description="Remote Caddy status, sites, and recent changes."
+        title={t("dashboard.title")}
+        description={t("dashboard.description")}
         action={
           <Link
             to="/sites"
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
           >
-            Manage sites
+            {t("dashboard.manageSites")}
             <ArrowRight className="size-4" />
           </Link>
         }
@@ -79,18 +83,22 @@ export function DashboardPage() {
                   <Server className="size-4" />
                 </div>
                 <div className="truncate text-sm text-muted-foreground">
-                  Caddy
+                  {t("dashboard.caddy")}
                 </div>
               </div>
               <Badge
                 className="shrink-0"
                 tone={data.caddy.connected ? "success" : "danger"}
               >
-                {data.caddy.connected ? "Connected" : "Offline"}
+                {data.caddy.connected
+                  ? t("dashboard.connected")
+                  : t("dashboard.offline")}
               </Badge>
             </div>
             <div className="text-sm font-medium">
-              {data.caddy.version ?? data.caddy.error ?? "Not configured"}
+              {data.caddy.version ??
+                data.caddy.error ??
+                t("dashboard.notConfigured")}
             </div>
           </CardBody>
         </Card>
@@ -102,14 +110,16 @@ export function DashboardPage() {
                 <Globe2 className="size-4" />
               </div>
               <div className="text-sm text-muted-foreground">
-                Sites / routes
+                {t("dashboard.sitesRoutes")}
               </div>
             </div>
             <div className="text-3xl font-semibold tracking-tight">
               {data.sites}
             </div>
             <div className="mt-1 text-xs text-muted-foreground">
-              Servers: {data.caddy.configSummary?.servers ?? "—"}
+              {t("dashboard.servers", {
+                count: data.caddy.configSummary?.servers ?? "—",
+              })}
             </div>
           </CardBody>
         </Card>
@@ -124,13 +134,19 @@ export function DashboardPage() {
                   <ShieldAlert className="size-4 text-warning" />
                 )}
               </div>
-              <div className="text-sm text-muted-foreground">Modules</div>
+              <div className="text-sm text-muted-foreground">
+                {t("dashboard.modules")}
+              </div>
             </div>
             <div className="flex flex-wrap gap-2">
               <Badge tone={data.caddy.hasCaddySecurity ? "success" : "warning"}>
                 caddy-security
               </Badge>
-              <Badge>DNS: {data.caddy.dnsModules?.length ?? 0}</Badge>
+              <Badge>
+                {t("dashboard.dnsCount", {
+                  count: data.caddy.dnsModules?.length ?? 0,
+                })}
+              </Badge>
             </div>
           </CardBody>
         </Card>
@@ -139,13 +155,15 @@ export function DashboardPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader
-            title="Configured hosts"
-            description="From live Caddy JSON."
+            title={t("dashboard.configuredHosts")}
+            description={t("dashboard.configuredHostsHint")}
             icon={<Globe2 className="size-4" />}
           />
           <CardBody>
             {(data.siteList ?? []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">No sites yet.</p>
+              <p className="text-sm text-muted-foreground">
+                {t("dashboard.noSites")}
+              </p>
             ) : (
               <ul className="divide-y divide-border/70">
                 {data.siteList!.map((s, i) => (
@@ -154,7 +172,7 @@ export function DashboardPage() {
                     className="flex items-center justify-between gap-3 py-3 text-sm"
                   >
                     <span className="font-medium">
-                      {s.hosts.join(", ") || s.id || "route"}
+                      {s.hosts.join(", ") || s.id || t("dashboard.route")}
                     </span>
                     <span className="text-muted-foreground">
                       {s.handlers.join(", ")}
@@ -168,13 +186,14 @@ export function DashboardPage() {
 
         <Card>
           <CardHeader
-            title="Recent activity"
+            title={t("dashboard.recentActivity")}
+            description={t("dashboard.recentActivityHint")}
             icon={<Activity className="size-4" />}
           />
           <CardBody>
             {data.audit.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No audit events yet.
+                {t("dashboard.noAudit")}
               </p>
             ) : (
               <ul className="space-y-2.5 text-sm">

@@ -1,6 +1,7 @@
 import { cn } from "@/lib/cn";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "./ui";
 
 type CopyBlockProps = {
@@ -21,13 +22,14 @@ export function CopyBlock({
   className,
   maxLines = 12,
 }: CopyBlockProps) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!copied) return;
 
-    const t = window.setTimeout(() => setCopied(false), 1600);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
   }, [copied]);
 
   async function copy() {
@@ -47,6 +49,8 @@ export function CopyBlock({
     }
   }
 
+  const defaultHeader = command ? t("common.command") : t("common.copy");
+
   return (
     <div
       className={cn(
@@ -56,7 +60,7 @@ export function CopyBlock({
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-1.5">
         <span className="truncate text-xs font-medium text-muted-foreground">
-          {label ?? (command ? "Command" : "Copy")}
+          {label ?? defaultHeader}
         </span>
         <Button
           type="button"
@@ -64,7 +68,7 @@ export function CopyBlock({
           size="icon"
           className="size-7"
           onClick={() => void copy()}
-          aria-label={copied ? "Copied" : "Copy to clipboard"}
+          aria-label={copied ? t("common.copied") : t("common.copy")}
         >
           {copied ? (
             <Check className="size-3.5 text-success animate-scale" />

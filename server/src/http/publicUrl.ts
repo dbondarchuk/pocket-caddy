@@ -97,6 +97,10 @@ export function normalizePublicHostname(raw: string): string {
  * Public base URL of Pocket-Caddy as the browser sees it.
  * Prefer an explicit client-provided URL (window.location.origin), then
  * Origin / Forwarded headers / Host, then a saved settings fallback.
+ *
+ * Do not use Referer: OIDC callbacks often arrive with the IdP as Referer
+ * (e.g. https://id.example.com), which would make openid-client redeem the
+ * code with the wrong redirect_uri and return 401.
  */
 export function resolvePublicBaseUrl(
   req: FastifyRequest,
@@ -107,12 +111,6 @@ export function resolvePublicBaseUrl(
 
   const origin = normalizeBaseUrl(firstHeaderValue(req.headers.origin));
   if (origin) return origin;
-
-  const referer = firstHeaderValue(req.headers.referer);
-  if (referer) {
-    const fromReferer = normalizeBaseUrl(referer);
-    if (fromReferer) return fromReferer;
-  }
 
   const xfProto = firstHeaderValue(req.headers["x-forwarded-proto"]);
   const xfHost = firstHeaderValue(req.headers["x-forwarded-host"]);

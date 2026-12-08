@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { SwitchRow } from "./ui";
 
 export type SiteProxyFlags = {
@@ -17,6 +18,8 @@ export function SiteProxySwitches({
   onChange: (next: SiteProxyFlags) => void;
   hideWebsockets?: boolean;
 }) {
+  const { t } = useTranslation();
+
   function set<K extends keyof SiteProxyFlags>(key: K, v: SiteProxyFlags[K]) {
     const next = { ...value, [key]: v };
     if (key === "sslEnabled" && !v) {
@@ -36,35 +39,35 @@ export function SiteProxySwitches({
   return (
     <div className="mb-4 space-y-0">
       <SwitchRow
-        label="Site enabled"
-        description="When off, Caddy responds with 503 for this hostname."
+        label={t("proxySwitches.enabled")}
+        description={t("proxySwitches.enabledHint")}
         checked={value.enabled}
         onChange={(v) => set("enabled", v)}
       />
       <SwitchRow
-        label="SSL certificate"
-        description="Automatic HTTPS / ACME for this hostname."
+        label={t("proxySwitches.ssl")}
+        description={t("proxySwitches.sslHint")}
         checked={value.sslEnabled}
         onChange={(v) => set("sslEnabled", v)}
       />
       <SwitchRow
-        label="Force SSL"
-        description="Redirect HTTP to HTTPS for this hostname."
+        label={t("proxySwitches.forceSsl")}
+        description={t("proxySwitches.forceSslHint")}
         checked={value.forceSsl}
         disabled={!value.sslEnabled}
         onChange={(v) => set("forceSsl", v)}
       />
       <SwitchRow
-        label="HSTS enabled"
-        description="Send Strict-Transport-Security (requires Force SSL)."
+        label={t("proxySwitches.hsts")}
+        description={t("proxySwitches.hstsHint")}
         checked={value.hsts}
         disabled={!value.sslEnabled || !value.forceSsl}
         onChange={(v) => set("hsts", v)}
       />
       {hideWebsockets ? null : (
         <SwitchRow
-          label="WebSockets support"
-          description="Allow WebSocket upgrades through the reverse proxy."
+          label={t("proxySwitches.websockets")}
+          description={t("proxySwitches.websocketsHint")}
           checked={value.websockets}
           onChange={(v) => set("websockets", v)}
         />

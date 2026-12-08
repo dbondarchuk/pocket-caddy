@@ -8,8 +8,10 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export function ConfigPage() {
+  const { t } = useTranslation();
   const [config, setConfig] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -30,10 +32,11 @@ export function ConfigPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Configuration</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {t("config.title")}
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Advanced JSON view. Unknown fields are preserved when editing via site
-          tools; raw apply replaces the loaded document.
+          {t("config.description")}
         </p>
       </div>
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -41,7 +44,7 @@ export function ConfigPage() {
 
       <Card>
         <CardHeader
-          title="Live Caddy JSON"
+          title={t("config.liveJson")}
           action={
             <div className="flex gap-2">
               <Button
@@ -49,7 +52,7 @@ export function ConfigPage() {
                 size="sm"
                 onClick={() => load().catch((e: Error) => setError(e.message))}
               >
-                Reload
+                {t("common.reload")}
               </Button>
               <Button
                 size="sm"
@@ -61,14 +64,14 @@ export function ConfigPage() {
                       json: { config: parsed },
                     });
 
-                    setMessage("Configuration applied");
+                    setMessage(t("config.applied"));
                     await load();
                   } catch (e) {
                     setError(e instanceof Error ? e.message : String(e));
                   }
                 }}
               >
-                Apply
+                {t("common.apply")}
               </Button>
             </div>
           }
@@ -84,12 +87,14 @@ export function ConfigPage() {
 
       <Card>
         <CardHeader
-          title="Snapshots"
-          description="Automatic snapshots before mutating changes."
+          title={t("config.snapshots")}
+          description={t("config.snapshotsHint")}
         />
         <CardBody>
           {snapshots.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No snapshots yet.</p>
+            <p className="text-sm text-muted-foreground">
+              {t("config.emptySnapshots")}
+            </p>
           ) : (
             <ul className="space-y-2">
               {snapshots.map((s) => (
@@ -108,18 +113,24 @@ export function ConfigPage() {
                     size="sm"
                     variant="outline"
                     onClick={async () => {
-                      if (!confirm(`Rollback to snapshot #${s.id}?`)) return;
+                      if (
+                        !confirm(
+                          t("config.rollbackConfirm", { label: `#${s.id}` }),
+                        )
+                      )
+                        return;
 
                       await api(`/api/snapshots/${s.id}/rollback`, {
                         method: "POST",
                         json: {},
                       });
 
-                      setMessage(`Rolled back to #${s.id}`);
+                      setMessage(t("config.rolledBack", { label: `#${s.id}` }));
+
                       await load();
                     }}
                   >
-                    Rollback
+                    {t("config.rollback")}
                   </Button>
                 </li>
               ))}

@@ -4,19 +4,22 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useAuth } from "@/state/auth";
 import { useTranslation } from "react-i18next";
-import { Select } from "./ui";
+import { Button, Select } from "./ui";
 
 /**
- * Compact language picker. Always writes localStorage; when signed in,
+ * Language picker. Always writes localStorage; when signed in,
  * also persists to SQLite via /api/auth/prefs.
  */
 export function LanguageSelect({
   className,
   compact,
+  flag,
 }: {
   className?: string;
   /** Hide the field label (e.g. header toolbars). */
   compact?: boolean;
+  /** Icon-sized flag button that cycles locales (mobile header). */
+  flag?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { me } = useAuth();
@@ -24,6 +27,9 @@ export function LanguageSelect({
   const value: LocaleCode = SUPPORTED_LOCALES.some((l) => l.code === raw)
     ? (raw as LocaleCode)
     : "en";
+
+  const current =
+    SUPPORTED_LOCALES.find((l) => l.code === value) ?? SUPPORTED_LOCALES[0];
 
   async function onChange(next: LocaleCode) {
     setAppLocale(next);
@@ -39,6 +45,27 @@ export function LanguageSelect({
     }
   }
 
+  if (flag) {
+    const idx = SUPPORTED_LOCALES.findIndex((l) => l.code === value);
+    const next =
+      SUPPORTED_LOCALES[(idx + 1) % SUPPORTED_LOCALES.length] ??
+      SUPPORTED_LOCALES[0];
+
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className={cn("text-base leading-none", className)}
+        aria-label={`${t("language.label")}: ${current.nativeLabel}`}
+        title={current.nativeLabel}
+        onClick={() => void onChange(next.code)}
+      >
+        <span aria-hidden>{current.flag}</span>
+      </Button>
+    );
+  }
+
   const select = (
     <Select
       aria-label={t("language.label")}
@@ -48,7 +75,7 @@ export function LanguageSelect({
     >
       {SUPPORTED_LOCALES.map((l) => (
         <option key={l.code} value={l.code}>
-          {l.nativeLabel}
+          {l.flag} {l.nativeLabel}
         </option>
       ))}
     </Select>

@@ -1,16 +1,17 @@
 import { cn } from "@/lib/cn";
 import { Loader2, X } from "lucide-react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 
 /** Bottom floating bar matching the unapplied-changes style. */
 export function FloatingDirtyBar({
   dirty,
   busy,
   error,
-  label = "You have unsaved changes",
+  label,
   detail,
-  saveLabel = "Save",
-  discardLabel = "Discard",
+  saveLabel,
+  discardLabel,
   saveDisabled,
   onSave,
   onDiscard,
@@ -28,6 +29,11 @@ export function FloatingDirtyBar({
   onDiscard: () => void;
   onClearError?: () => void;
 }) {
+  const { t } = useTranslation();
+  const resolvedLabel = label ?? t("dirtyBar.unsaved");
+  const resolvedSaveLabel = saveLabel ?? t("common.save");
+  const resolvedDiscardLabel = discardLabel ?? t("common.discard");
+
   if (!dirty && !error) return null;
 
   // Portal out of animated/layout ancestors (`translate` breaks `position: fixed`).
@@ -49,7 +55,7 @@ export function FloatingDirtyBar({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <p className="text-sm font-semibold text-destructive">
-                  Couldn’t save
+                  {t("dirtyBar.couldNotSave")}
                 </p>
                 <p className="whitespace-pre-wrap break-words text-sm leading-snug text-destructive/95">
                   {error}
@@ -58,7 +64,7 @@ export function FloatingDirtyBar({
               {onClearError ? (
                 <button
                   type="button"
-                  aria-label="Dismiss error"
+                  aria-label={t("common.dismissError")}
                   className="shrink-0 rounded-md p-1 text-destructive/80 hover:bg-destructive/10 hover:text-destructive"
                   onClick={onClearError}
                 >
@@ -76,7 +82,7 @@ export function FloatingDirtyBar({
           )}
         >
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">{label}</div>
+            <div className="truncate text-sm font-medium">{resolvedLabel}</div>
             {detail ? (
               <div className="truncate text-xs text-muted-foreground">
                 {detail}
@@ -92,7 +98,7 @@ export function FloatingDirtyBar({
             onClick={onDiscard}
             className="shrink-0 rounded-full px-3 py-2 text-sm font-medium text-foreground/90 transition-colors hover:bg-accent disabled:opacity-50"
           >
-            {discardLabel}
+            {resolvedDiscardLabel}
           </button>
           <button
             type="button"
@@ -101,7 +107,7 @@ export function FloatingDirtyBar({
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {saveLabel}
+            {resolvedSaveLabel}
           </button>
         </div>
       </div>

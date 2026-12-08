@@ -1,6 +1,6 @@
 export const SUPPORTED_LOCALES = [
-  { code: "en", label: "English", nativeLabel: "English" },
-  { code: "uk", label: "Ukrainian", nativeLabel: "Українська" },
+  { code: "en", label: "English", nativeLabel: "English", flag: "🇬🇧" },
+  { code: "uk", label: "Ukrainian", nativeLabel: "Українська", flag: "🇺🇦" },
 ] as const;
 
 export type LocaleCode = (typeof SUPPORTED_LOCALES)[number]["code"];

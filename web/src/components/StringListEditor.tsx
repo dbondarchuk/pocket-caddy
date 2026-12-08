@@ -1,5 +1,6 @@
 import { cn } from "@/lib/cn";
 import { Plus, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button, Input } from "./ui";
 
 type StringListEditorProps = {
@@ -15,9 +16,12 @@ export function StringListEditor({
   values,
   onChange,
   placeholder = "/path/*",
-  addLabel = "Add",
+  addLabel,
   className,
 }: StringListEditorProps) {
+  const { t } = useTranslation();
+  const resolvedAddLabel = addLabel ?? t("common.add");
+
   const list = values.length ? values : [""];
 
   function update(i: number, value: string) {
@@ -48,7 +52,7 @@ export function StringListEditor({
           />
           <button
             type="button"
-            aria-label="Remove"
+            aria-label={t("common.remove")}
             className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             onClick={() => remove(i)}
           >
@@ -58,7 +62,7 @@ export function StringListEditor({
       ))}
       <Button type="button" variant="secondary" size="sm" onClick={add}>
         <Plus className="size-3.5" />
-        {addLabel}
+        {resolvedAddLabel}
       </Button>
     </div>
   );

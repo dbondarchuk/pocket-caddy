@@ -11,6 +11,7 @@ import {
 import { api } from "@/lib/api";
 import { ArrowLeft, FileUp, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
 type PreviewSite = {
@@ -76,6 +77,7 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 export function SitesImportPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [file, setFile] = useState<File | null>(null);
   const [skipExisting, setSkipExisting] = useState(true);
@@ -159,12 +161,12 @@ export function SitesImportPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Import from Nginx Proxy Manager"
-        description="Upload NPM’s database.sqlite to create matching proxy and redirect sites."
+        title={t("sitesImport.title")}
+        description={t("sitesImport.description")}
         action={
           <Button variant="outline" onClick={() => navigate("/sites")}>
             <ArrowLeft className="size-4" />
-            Back to sites
+            {t("common.backToSites")}
           </Button>
         }
       />
@@ -174,9 +176,13 @@ export function SitesImportPage() {
       {result ? (
         <Card>
           <CardHeader
-            title="Import complete"
+            title={t("sitesImport.complete")}
             action={
-              <Badge tone="success">{result.imported.length} imported</Badge>
+              <Badge tone="success">
+                {t("sitesImport.importedCount", {
+                  count: result.imported.length,
+                })}
+              </Badge>
             }
           />
           <CardBody className="space-y-3">
@@ -220,7 +226,9 @@ export function SitesImportPage() {
               </details>
             ) : null}
             <div className="flex gap-2 pt-2">
-              <Button onClick={() => navigate("/sites")}>View sites</Button>
+              <Button onClick={() => navigate("/sites")}>
+                {t("sitesImport.viewSites")}
+              </Button>
               <Button
                 variant="secondary"
                 onClick={() => {
@@ -229,7 +237,7 @@ export function SitesImportPage() {
                   setFile(null);
                 }}
               >
-                Import another
+                {t("sitesImport.importAnother")}
               </Button>
             </div>
           </CardBody>
@@ -237,7 +245,7 @@ export function SitesImportPage() {
       ) : (
         <>
           <Card>
-            <CardHeader title="Database file" />
+            <CardHeader title={t("sitesImport.databaseFile")} />
             <CardBody className="space-y-4">
               <label
                 className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-10 text-center transition-colors ${
@@ -274,14 +282,10 @@ export function SitesImportPage() {
               >
                 <FileUp className="size-6 text-muted-foreground" />
                 <span className="text-sm font-medium">
-                  {file
-                    ? file.name
-                    : dragOver
-                      ? "Drop database.sqlite"
-                      : "Drop or choose database.sqlite"}
+                  {file ? file.name : t("sitesImport.drop")}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  Usually at /data/database.sqlite inside the NPM container
+                  {t("sitesImport.pathHint")}
                 </span>
                 <input
                   type="file"
@@ -294,16 +298,18 @@ export function SitesImportPage() {
                 />
               </label>
               <SwitchRow
-                label="Skip hostnames that already exist"
-                description="Leave on to avoid overwriting sites already in Pocket-Caddy."
+                label={t("sitesImport.skipExisting")}
+                description={t("sitesImport.skipExistingHint")}
                 checked={skipExisting}
                 onChange={setSkipExisting}
               />
               {preview?.summary.authentikForwardAuth ? (
                 <>
                   <SwitchRow
-                    label={`Map Authentik forward auth (${preview.summary.authentikForwardAuth} host${preview.summary.authentikForwardAuth === 1 ? "" : "s"})`}
-                    description="Detected from NPM advanced config (auth_request / outpost.goauthentik.io). Marks sites as forward_auth for Pocket ID."
+                    label={t("sitesImport.mapAuthentik", {
+                      count: preview.summary.authentikForwardAuth,
+                    })}
+                    description={t("sitesImport.mapAuthentikHint")}
                     checked={mapAuthentik}
                     onChange={(next) => {
                       setMapAuthentik(next);
@@ -311,8 +317,8 @@ export function SitesImportPage() {
                     }}
                   />
                   <SwitchRow
-                    label="Auto-provision Pocket ID OIDC"
-                    description="Match an existing OIDC client by hostname/callback URL, otherwise create one and wire caddy-security. Off = import as forward_auth and finish OIDC later."
+                    label={t("sitesImport.autoOidc")}
+                    description={t("sitesImport.autoOidcHint")}
                     checked={autoProvisionOidc}
                     disabled={!mapAuthentik}
                     onChange={setAutoProvisionOidc}
@@ -325,8 +331,12 @@ export function SitesImportPage() {
           {preview ? (
             <Card>
               <CardHeader
-                title="Preview"
-                description={`${preview.summary.proxyHosts} proxy · ${preview.summary.redirections} redirect → ${preview.summary.sites} site(s)`}
+                title={t("sitesImport.preview")}
+                description={t("sitesImport.previewSummary", {
+                  proxy: preview.summary.proxyHosts,
+                  redirect: preview.summary.redirections,
+                  sites: preview.summary.sites,
+                })}
                 action={
                   <Button
                     loading={busy}
@@ -357,14 +367,14 @@ export function SitesImportPage() {
                       setSelected(new Set(selectable.map((s) => s.hostname)))
                     }
                   >
-                    Select importable
+                    {t("sitesImport.selectImportable")}
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={() => setSelected(new Set())}
                   >
-                    Clear
+                    {t("sitesImport.clear")}
                   </Button>
                   <span className="self-center text-muted-foreground">
                     {selected.size} selected · {selectable.length} importable ·{" "}
@@ -377,10 +387,18 @@ export function SitesImportPage() {
                   <table className="w-full text-left text-sm">
                     <thead className="sticky top-0 bg-background text-xs text-muted-foreground">
                       <tr>
-                        <th className="px-3 py-2 font-medium">Import</th>
-                        <th className="px-3 py-2 font-medium">Host</th>
-                        <th className="px-3 py-2 font-medium">Target</th>
-                        <th className="px-3 py-2 font-medium">Flags</th>
+                        <th className="px-3 py-2 font-medium">
+                          {t("sitesImport.colImport")}
+                        </th>
+                        <th className="px-3 py-2 font-medium">
+                          {t("sitesImport.colHost")}
+                        </th>
+                        <th className="px-3 py-2 font-medium">
+                          {t("sitesImport.colTarget")}
+                        </th>
+                        <th className="px-3 py-2 font-medium">
+                          {t("sitesImport.colFlags")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -432,9 +450,13 @@ export function SitesImportPage() {
                             <td className="px-3 py-2">
                               <div className="flex flex-wrap gap-1">
                                 {isRedirect ? (
-                                  <Badge tone="neutral">redirect</Badge>
+                                  <Badge tone="neutral">
+                                    {t("sites.badges.redirect")}
+                                  </Badge>
                                 ) : (
-                                  <Badge tone="neutral">proxy</Badge>
+                                  <Badge tone="neutral">
+                                    {t("sites.badges.proxy")}
+                                  </Badge>
                                 )}
                                 {isRedirect && s.redirectStatusCode ? (
                                   <Badge tone="neutral">
@@ -443,30 +465,44 @@ export function SitesImportPage() {
                                 ) : null}
                                 {isRedirect &&
                                 s.redirectPreservePath === false ? (
-                                  <Badge tone="warning">no path</Badge>
+                                  <Badge tone="warning">
+                                    {t("sitesImport.noPath")}
+                                  </Badge>
                                 ) : null}
                                 {s.enabled === false ? (
-                                  <Badge tone="warning">disabled</Badge>
+                                  <Badge tone="warning">
+                                    {t("sites.badges.disabled")}
+                                  </Badge>
                                 ) : null}
                                 {s.sslEnabled ? (
-                                  <Badge tone="success">ssl</Badge>
+                                  <Badge tone="success">
+                                    {t("sites.badges.ssl")}
+                                  </Badge>
                                 ) : (
-                                  <Badge tone="neutral">http</Badge>
+                                  <Badge tone="neutral">
+                                    {t("sites.badges.http")}
+                                  </Badge>
                                 )}
                                 {s.forceSsl ? (
-                                  <Badge tone="neutral">force</Badge>
+                                  <Badge tone="neutral">
+                                    {t("sites.badges.forceSsl")}
+                                  </Badge>
                                 ) : null}
                                 {s.hsts ? (
-                                  <Badge tone="neutral">hsts</Badge>
+                                  <Badge tone="neutral">
+                                    {t("sites.badges.hsts")}
+                                  </Badge>
                                 ) : null}
                                 {!isRedirect && s.websockets === false ? (
-                                  <Badge tone="warning">no-ws</Badge>
+                                  <Badge tone="warning">
+                                    {t("sites.badges.noWs")}
+                                  </Badge>
                                 ) : null}
                                 {s.authentikForwardAuth ? (
                                   <Badge tone="warning">
                                     {mapAuthentik
-                                      ? "authentik → forward_auth"
-                                      : "authentik"}
+                                      ? t("sitesImport.authentikMapped")
+                                      : t("sitesImport.authentik")}
                                   </Badge>
                                 ) : null}
                               </div>
@@ -484,10 +520,9 @@ export function SitesImportPage() {
       )}
 
       <p className="text-xs text-muted-foreground">
-        Imports proxy and redirection hosts. Access lists, custom locations, and
-        streams are reported as warnings.{" "}
+        {t("sitesImport.limitations")}{" "}
         <Link to="/sites" className="underline-offset-2 hover:underline">
-          Back to sites
+          {t("common.backToSites")}
         </Link>
       </p>
     </div>

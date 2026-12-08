@@ -1,7 +1,9 @@
 import { cn } from "@/lib/cn";
 import { useAuth } from "@/state/auth";
+import type { TFunction } from "i18next";
 import { Eye, EyeOff, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button, Input } from "./ui";
 
 export type HeaderPair = { name: string; value: string };
@@ -28,6 +30,7 @@ const AUTH_USER_PLACEHOLDER = /^\{http\.auth\.user\.([a-z0-9_|]+)\}$/i;
 export function previewHeaderValue(
   raw: string,
   user: PreviewUser | null | undefined,
+  t: TFunction,
 ): { text: string; approximated: boolean } {
   const value = raw.trim();
   if (!value) return { text: "", approximated: false };
@@ -36,30 +39,31 @@ export function previewHeaderValue(
   if (!m) return { text: value, approximated: false };
 
   if (!user) {
-    return { text: "(sign in to preview)", approximated: true };
+    return { text: t("headers.signInPreview"), approximated: true };
   }
 
+  const empty = t("headers.emptyValue");
   const key = m[1].toLowerCase();
   const emailLocal = user.email?.split("@")[0]?.trim() || "";
   switch (key) {
     case "email":
-      return { text: user.email || "(empty)", approximated: false };
+      return { text: user.email || empty, approximated: false };
     case "name":
-      return { text: user.name || "(empty)", approximated: false };
+      return { text: user.name || empty, approximated: false };
     case "groups":
     case "roles":
       return {
-        text: user.groups.length ? user.groups.join(",") : "(empty)",
+        text: user.groups.length ? user.groups.join(",") : empty,
         approximated: false,
       };
     case "sub":
     case "id":
-      return { text: user.sub || "(empty)", approximated: false };
+      return { text: user.sub || empty, approximated: false };
     case "username":
     case "preferred_username":
       // Admin session stores email/name/sub, not Pocket ID preferred_username.
       return {
-        text: emailLocal || user.name || user.sub || "(empty)",
+        text: emailLocal || user.name || user.sub || empty,
         approximated: true,
       };
     default:
@@ -74,8 +78,10 @@ export function HeaderPairsEditor({
   className,
   namePlaceholder = "X-Header-Name",
   valuePlaceholder = "{http.auth.user.email}",
-  addLabel = "Add header",
+  addLabel,
 }: HeaderPairsEditorProps) {
+  const { t } = useTranslation();
+  const resolvedAddLabel = addLabel ?? t("headers.add");
   const { me } = useAuth();
   const [showPreview, setShowPreview] = useState(false);
   const list = useMemo(
@@ -88,9 +94,9 @@ export function HeaderPairsEditor({
       compactHeaderPairs(list).map((row) => ({
         name: row.name,
         template: row.value,
-        ...previewHeaderValue(row.value, me?.user ?? null),
+        ...previewHeaderValue(row.value, me?.user ?? null, t),
       })),
-    [list, me?.user],
+    [list, me?.user, t],
   );
 
   function update(i: number, patch: Partial<HeaderPair>) {
@@ -121,7 +127,7 @@ export function HeaderPairsEditor({
             className="min-w-0 flex-[0.9] font-mono text-[13px]"
             spellCheck={false}
             autoComplete="off"
-            aria-label={`Header name ${i + 1}`}
+            aria-label={t("headers.nameAria", { n: i + 1 })}
           />
           <Input
             value={row.value}
@@ -130,11 +136,11 @@ export function HeaderPairsEditor({
             className="min-w-0 flex-[1.2] font-mono text-[13px]"
             spellCheck={false}
             autoComplete="off"
-            aria-label={`Header value ${i + 1}`}
+            aria-label={t("headers.valueAria", { n: i + 1 })}
           />
           <button
             type="button"
-            aria-label="Remove header"
+            aria-label={t("headers.removeAria")}
             className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             onClick={() => remove(i)}
           >
@@ -145,7 +151,7 @@ export function HeaderPairsEditor({
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={add}>
           <Plus className="size-3.5" />
-          {addLabel}
+          {resolvedAddLabel}
         </Button>
         <Button
           type="button"
@@ -159,14 +165,13 @@ export function HeaderPairsEditor({
           ) : (
             <Eye className="size-3.5" />
           )}
-          {showPreview ? "Hide preview" : "Preview as me"}
+          {showPreview ? t("headers.hidePreview") : t("headers.preview")}
         </Button>
       </div>
       {showPreview ? (
         <div className="rounded-xl border border-dashed border-border/80 bg-muted/15 px-3 py-2.5">
           <p className="mb-2 text-xs text-muted-foreground">
-            Approximate values for your admin session. Upstream apps see Pocket
-            ID claims at request time (username may differ).
+            {t("headers.previewHint")}
           </p>
           {previewRows.length ? (
             <ul className="space-y-1.5 font-mono text-[12px]">
@@ -182,7 +187,7 @@ export function HeaderPairsEditor({
                   <span className="break-all text-foreground">{row.text}</span>
                   {row.approximated ? (
                     <span className="text-[10px] tracking-wide text-muted-foreground uppercase">
-                      approx
+                      {t("headers.approx")}
                     </span>
                   ) : null}
                 </li>
@@ -190,7 +195,7 @@ export function HeaderPairsEditor({
             </ul>
           ) : (
             <p className="text-xs text-muted-foreground">
-              No headers to preview.
+              {t("headers.emptyPreview")}
             </p>
           )}
         </div>

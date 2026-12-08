@@ -3,7 +3,6 @@ import {
   defaultCertModeValue,
   type CertModeValue,
 } from "@/components/CertModeSelect";
-import { LanguageSelect } from "@/components/LanguageSelect";
 import { OidcClientSelect } from "@/components/OidcClientSelect";
 import {
   Alert,
@@ -124,7 +123,8 @@ export function SettingsPage() {
   }, [settings?.authGroup, groups]);
 
   if (error && !settings) return <Alert tone="danger">{error}</Alert>;
-  if (!settings) return <p className="text-muted-foreground">Loading…</p>;
+  if (!settings)
+    return <p className="text-muted-foreground">{t("settings.loading")}</p>;
 
   const oidcReady = Boolean(
     settings.hasOidcClient ?? settings.secrets.oidcClientSecret,
@@ -133,28 +133,16 @@ export function SettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Settings"
-        description="Environment variables seed initial values only; saved settings persist in SQLite."
+        title={t("settings.title")}
+        description={t("settings.description")}
       />
       {error ? <Alert tone="danger">{error}</Alert> : null}
       {message ? <Alert tone="success">{message}</Alert> : null}
 
       <Card>
         <CardHeader
-          title={t("settings.languageTitle")}
-          description={t("settings.languageDescription")}
-        />
-        <CardBody>
-          <div className="max-w-xs">
-            <LanguageSelect />
-          </div>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Authentication"
-          description="Protect Pocket-Caddy with Pocket ID after the wizard."
+          title={t("settings.authTitle")}
+          description={t("settings.authDescription")}
           action={
             <Badge
               tone={
@@ -166,47 +154,42 @@ export function SettingsPage() {
               }
             >
               {settings.authEnabled
-                ? "enabled"
+                ? t("settings.badgeEnabled")
                 : settings.authVerified
-                  ? "verified · not enforced"
+                  ? t("settings.badgeVerified")
                   : oidcReady
-                    ? "OIDC ready"
-                    : "not set up"}
+                    ? t("settings.badgeOidcReady")
+                    : t("settings.badgeNotSetup")}
             </Badge>
           }
         />
         <CardBody>
           {!settings.pocketIdUrl || !settings.secrets.pocketIdApiKey ? (
-            <Alert tone="danger">
-              Connect Pocket ID first (URL + API key) in Application settings
-              below, then return here to provision auth.
-            </Alert>
+            <Alert tone="danger">{t("settings.connectPocketFirst")}</Alert>
           ) : null}
 
           {!settings.pocketCaddyDomain ? (
             <Alert>
-              Public domain is empty — linking OIDC will use the URL you are
-              browsing right now (
-              {typeof window !== "undefined" ? window.location.origin : "…"})
-              and save it.
+              {t("settings.publicDomainEmpty", {
+                origin:
+                  typeof window !== "undefined" ? window.location.origin : "…",
+              })}
             </Alert>
           ) : null}
 
           <OidcClientSelect
             value={oidcClientId}
             onChange={setOidcClientId}
-            hint="Pick an existing Pocket-Caddy client to reuse it, or create a new one."
+            label={t("oidcSelect.label")}
+            hint={t("oidcSelect.hint")}
           />
 
-          <Field
-            label="Allowed Pocket ID group (optional)"
-            hint="Leave empty to allow any authenticated Pocket ID user."
-          >
+          <Field label={t("settings.allowedGroup")}>
             <Select
               value={selectedGroup}
               onChange={(e) => setSelectedGroup(e.target.value)}
             >
-              <option value="">Any authenticated user</option>
+              <option value="">{t("settings.anyUser")}</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.friendlyName && g.friendlyName !== g.name
@@ -252,8 +235,12 @@ export function SettingsPage() {
                   setOidcClientId(result.clientId);
                   setMessage(
                     result.reused
-                      ? `Using existing OIDC client. Redirect URI: ${result.redirectUri}`
-                      : `OIDC client provisioned. Redirect URI: ${result.redirectUri}`,
+                      ? t("settings.oidcUpdated", {
+                          uri: result.redirectUri,
+                        })
+                      : t("settings.oidcCreated", {
+                          uri: result.redirectUri,
+                        }),
                   );
 
                   await load();
@@ -266,15 +253,15 @@ export function SettingsPage() {
               }}
             >
               {oidcReady
-                ? "Save / re-link OIDC client"
-                : "Provision OIDC client"}
+                ? t("settings.saveRelink")
+                : t("settings.provisionOidc")}
             </Button>
             <Button
               variant="outline"
               disabled={!oidcReady}
               onClick={() => (window.location.href = "/api/auth/login")}
             >
-              Test Pocket ID login
+              {t("settings.testLogin")}
             </Button>
           </div>
 
@@ -285,11 +272,11 @@ export function SettingsPage() {
           </div>
 
           <SwitchRow
-            label="Require Pocket ID sign-in"
+            label={t("settings.requireSignIn")}
             description={
               settings.authVerified
-                ? "Enforce login for the Pocket-Caddy UI."
-                : "Provision OIDC and complete a test login before enabling."
+                ? t("settings.requireSignInOn")
+                : t("settings.requireSignInOff")
             }
             checked={settings.authEnabled}
             disabled={!settings.authVerified && !settings.authEnabled}
@@ -307,8 +294,8 @@ export function SettingsPage() {
 
                   setMessage(
                     next
-                      ? "Authentication enabled — sign-in is now required."
-                      : "Authentication disabled — UI is open again.",
+                      ? t("settings.authEnabledMsg")
+                      : t("settings.authDisabledMsg"),
                   );
 
                   await load();
@@ -326,13 +313,13 @@ export function SettingsPage() {
 
       <Card>
         <CardHeader
-          title="Public domain"
-          description="Expose Pocket-Caddy on a DNS hostname via Caddy. Adds the public OIDC callback alongside any existing IP one."
+          title={t("settings.domainTitle")}
+          description={t("settings.domainDescription")}
           action={
             settings.appProxy ? (
-              <Badge tone="success">proxy ready</Badge>
+              <Badge tone="success">{t("settings.proxyReady")}</Badge>
             ) : settings.publicUrlIsIpOrLocal ? (
-              <Badge tone="warning">IP / local</Badge>
+              <Badge tone="warning">{t("settings.ipLocal")}</Badge>
             ) : null
           }
         />
@@ -364,21 +351,14 @@ export function SettingsPage() {
             </Alert>
           )}
 
-          <Field
-            label="Public hostname"
-            hint="DNS name pointing at your Caddy host (not an IP)."
-            className="mt-4"
-          >
+          <Field label={t("settings.publicHostname")} className="mt-4">
             <Input
               value={publicHostname}
               onChange={(e) => setPublicHostname(e.target.value)}
               placeholder="caddy.example.com"
             />
           </Field>
-          <Field
-            label="Upstream (internal)"
-            hint="Where Caddy reaches Pocket-Caddy — LAN IP:port or Docker DNS name."
-          >
+          <Field label={t("settings.appUpstream")}>
             <Input
               value={appUpstream}
               onChange={(e) => setAppUpstream(e.target.value)}
@@ -386,15 +366,15 @@ export function SettingsPage() {
             />
           </Field>
           <Field
-            label="TLS / DNS-01 provider"
-            hint="Homelab setups should use DNS-01 (e.g. Porkbun). Save credentials under DNS first. HTTP-01 needs port 80 open to the public internet."
+            label={t("settings.dnsProvider")}
+            hint={t("settings.dnsProviderHint")}
           >
             <Select
               value={dnsProviderId}
               onChange={(e) => setDnsProviderId(e.target.value)}
             >
               <option value="">Auto (saved DNS provider, else HTTP-01)</option>
-              <option value="none">HTTP-01 only (no DNS-01)</option>
+              <option value="none">{t("settings.dnsNoneHttp")}</option>
               {dnsProviders
                 .filter((p) => p.configured)
                 .map((p) => (
@@ -478,7 +458,13 @@ export function SettingsPage() {
 
                   setMessage(
                     result.oidc
-                      ? `Public domain set to ${result.publicUrl}. OIDC ${result.oidc.reused ? "updated" : "created"} — callbacks kept: ${callbacks}`
+                      ? t("settings.domainSet", {
+                          url: result.publicUrl,
+                          oidc: result.oidc.reused
+                            ? t("settings.oidcReused")
+                            : t("settings.oidcNew"),
+                          callbacks,
+                        })
                       : `Public domain set to ${result.publicUrl}. Proxy site ${result.siteId} applied.`,
                   );
 
@@ -492,8 +478,8 @@ export function SettingsPage() {
               }}
             >
               {settings.appProxy
-                ? "Update public domain"
-                : "Switch to public domain"}
+                ? t("settings.updateDomain")
+                : t("settings.switchDomain")}
             </Button>
             {settings.pocketCaddyDomain && !settings.publicUrlIsIpOrLocal ? (
               <Button
@@ -502,7 +488,7 @@ export function SettingsPage() {
                   window.location.href = settings.pocketCaddyDomain;
                 }}
               >
-                Open public URL
+                {t("settings.openPublicUrl")}
               </Button>
             ) : null}
           </div>
@@ -510,11 +496,14 @@ export function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Application" />
+        <CardHeader
+          title={t("settings.appTitle")}
+          description={t("settings.appDescription")}
+        />
         <CardBody>
           <Field
-            label="Public domain"
-            hint="Saved OIDC / callback base URL. Prefer “Switch to public domain” above so Caddy and Pocket ID stay in sync."
+            label={t("settings.pocketCaddyDomain")}
+            hint={t("settings.pocketCaddyDomainHint")}
           >
             <Input
               value={settings.pocketCaddyDomain}
@@ -524,7 +513,7 @@ export function SettingsPage() {
               placeholder="https://caddy.example.com"
             />
           </Field>
-          <Field label="Caddy Admin URL">
+          <Field label={t("settings.caddyAdminUrl")}>
             <Input
               value={settings.caddyAdminUrl}
               onChange={(e) =>
@@ -532,7 +521,7 @@ export function SettingsPage() {
               }
             />
           </Field>
-          <Field label="Pocket ID URL">
+          <Field label={t("settings.pocketIdUrl")}>
             <Input
               value={settings.pocketIdUrl}
               onChange={(e) =>
@@ -540,10 +529,7 @@ export function SettingsPage() {
               }
             />
           </Field>
-          <Field
-            label="ACME email"
-            hint="Let’s Encrypt contact address for site TLS and admin ACME. Applied to Caddy when you save."
-          >
+          <Field label={t("settings.acmeEmail")}>
             <Input
               type="email"
               value={settings.acmeEmail ?? ""}
@@ -555,11 +541,13 @@ export function SettingsPage() {
             />
           </Field>
           <div className="mb-4 text-sm">
-            Secrets present:{" "}
-            {Object.entries(settings.secrets)
-              .filter(([, v]) => v)
-              .map(([k]) => k)
-              .join(", ") || "none"}
+            {t("settings.secretsPresent", {
+              list:
+                Object.entries(settings.secrets)
+                  .filter(([, v]) => v)
+                  .map(([k]) => k)
+                  .join(", ") || "none",
+            })}
           </div>
           <Button
             onClick={async () => {
@@ -576,23 +564,22 @@ export function SettingsPage() {
                 });
 
                 setSettings(next);
-                setMessage(
-                  next.acmeEmailApplied
-                    ? "Settings saved — ACME email applied to Caddy."
-                    : "Settings saved",
-                );
+                setMessage(t("settings.settingsSaved"));
               } catch (e) {
                 setError(e instanceof Error ? e.message : String(e));
               }
             }}
           >
-            Save
+            {t("common.save")}
           </Button>
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader title="Database backups" />
+        <CardHeader
+          title={t("settings.backupsTitle")}
+          description={t("settings.backupsDescription")}
+        />
         <CardBody className="space-y-3">
           <Button
             variant="secondary"
@@ -602,11 +589,12 @@ export function SettingsPage() {
                 json: {},
               });
 
-              setMessage(`Backup created: ${result.file}`);
+              setMessage(t("settings.backupCreated", { name: result.file }));
+
               await load();
             }}
           >
-            Create backup
+            {t("settings.createBackup")}
           </Button>
           <ul className="text-sm">
             {backups.map((b) => (

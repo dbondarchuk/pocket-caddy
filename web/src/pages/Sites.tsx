@@ -132,7 +132,8 @@ export function SitesPage() {
     setDeleteError(null);
     try {
       await api(`/api/sites/${deleteTarget.id}`, { method: "DELETE" });
-      setMessage(`Deleted ${deleteTarget.hostname}`);
+      setMessage(t("sites.deleted", { hostname: deleteTarget.hostname }));
+
       setDeleteTarget(null);
       await load();
     } catch (e) {
@@ -165,8 +166,8 @@ export function SitesPage() {
 
       setMessage(
         enabled
-          ? `Enabled ${site.meta?.hostname}`
-          : `Disabled ${site.meta?.hostname}`,
+          ? t("sites.enabledMsg", { hostname: site.meta?.hostname ?? "" })
+          : t("sites.disabledMsg", { hostname: site.meta?.hostname ?? "" }),
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -190,11 +191,7 @@ export function SitesPage() {
                 disabled={!sites.some((s) => s.meta?.id) || deletingAll}
                 onClick={() => {
                   const count = sites.filter((s) => s.meta?.id).length;
-                  if (
-                    !confirm(
-                      `Delete all ${count} managed site(s)? This cannot be undone.`,
-                    )
-                  ) {
+                  if (!confirm(t("sites.deleteAllConfirm", { count }))) {
                     return;
                   }
 
@@ -218,12 +215,12 @@ export function SitesPage() {
                 }}
               >
                 <Trash2 className="size-4" />
-                Delete all
+                {t("sites.deleteAll")}
               </Button>
             ) : null}
             <Button onClick={() => navigate("/sites/new")}>
               <Plus className="size-4" />
-              Create site
+              {t("sites.create")}
             </Button>
           </div>
         }
@@ -234,18 +231,18 @@ export function SitesPage() {
 
       <Card>
         <CardHeader
-          title="Current sites"
+          title={t("sites.current")}
           icon={<Globe2 className="size-4" />}
           action={
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded-lg border border-border/80 p-0.5 text-xs">
                 {(
                   [
-                    ["all", "All"],
-                    ["proxy", "Proxy"],
-                    ["redirect", "Redirects"],
+                    ["all", "sites.filterAll"],
+                    ["proxy", "sites.filterProxy"],
+                    ["redirect", "sites.filterRedirects"],
                   ] as const
-                ).map(([value, label]) => (
+                ).map(([value, labelKey]) => (
                   <button
                     key={value}
                     type="button"
@@ -256,7 +253,7 @@ export function SitesPage() {
                     }`}
                     onClick={() => setKindFilter(value)}
                   >
-                    {label}
+                    {t(labelKey)}
                   </button>
                 ))}
               </div>
@@ -267,16 +264,16 @@ export function SitesPage() {
                 onClick={() => navigate("/sites/import")}
               >
                 <Upload className="size-3.5" />
-                Import NPM
+                {t("sites.importNpm")}
               </Button>
               <div className="relative w-full max-w-xs sm:w-56">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search hosts…"
+                  placeholder={t("sites.searchPlaceholder")}
                   className="h-9 pl-9"
-                  aria-label="Search hosts"
+                  aria-label={t("sites.searchAria")}
                 />
               </div>
             </div>
@@ -285,34 +282,37 @@ export function SitesPage() {
         <CardBody>
           {sites.length === 0 ? (
             <div className="space-y-3 py-6 text-center">
-              <p className="text-sm text-muted-foreground">No sites yet.</p>
+              <p className="text-sm text-muted-foreground">
+                {t("sites.empty")}
+              </p>
               <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
                 <Link
                   to="/sites/new"
                   className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 hover:underline"
                 >
                   <Plus className="size-3.5" />
-                  Create your first site
+                  {t("sites.createFirst")}
                 </Link>
                 <Link
                   to="/sites/import"
                   className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                 >
                   <Upload className="size-3.5" />
-                  Import from NPM
+                  {t("sites.importFromNpm")}
                 </Link>
               </div>
             </div>
           ) : filtered.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              No hosts match “{query.trim()}”.
+              {t("sites.noMatch")}
             </p>
           ) : (
             <ul className="divide-y divide-border">
               {filtered.map((s, i) => {
                 const host = s.meta?.hostname || s.hosts[0] || null;
 
-                const hostLabel = s.hosts.join(", ") || host || s.id || "route";
+                const hostLabel =
+                  s.hosts.join(", ") || host || s.id || t("sites.route");
 
                 const displayName = s.meta?.name?.trim() || null;
                 // No custom name → show hostname as the title
@@ -340,7 +340,11 @@ export function SitesPage() {
                         <Switch
                           checked={enabled}
                           disabled={togglingId === manageId}
-                          aria-label={enabled ? "Disable site" : "Enable site"}
+                          aria-label={
+                            enabled
+                              ? t("sites.disableAria")
+                              : t("sites.enableAria")
+                          }
                           onChange={(next) => void toggleEnabled(s, next)}
                         />
                       ) : null}
@@ -377,7 +381,9 @@ export function SitesPage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="font-medium text-foreground underline-offset-4 hover:underline"
-                            title={`Open ${s.meta?.sslEnabled === false ? "http" : "https"}://${host}`}
+                            title={t("common.openUrl", {
+                              url: `${s.meta?.sslEnabled === false ? "http" : "https"}://${host}`,
+                            })}
                           >
                             {title}
                           </a>
@@ -462,7 +468,7 @@ export function SitesPage() {
                           onClick={() => navigate(`/sites/${manageId}`)}
                         >
                           <Settings2 className="size-3.5" />
-                          Manage
+                          {t("sites.manage")}
                         </Button>
                       ) : null}
                       {manageId ? (
@@ -478,7 +484,7 @@ export function SitesPage() {
                             });
                           }}
                         >
-                          Delete
+                          {t("sites.delete")}
                         </Button>
                       ) : null}
                     </div>
@@ -492,10 +498,14 @@ export function SitesPage() {
 
       <ConfirmDeleteDialog
         open={Boolean(deleteTarget)}
-        title="Delete site"
-        description="This permanently removes the site from Caddy and cannot be undone."
+        title={t("sites.deleteTitle")}
+        description={
+          deleteTarget
+            ? t("sites.deleteDescription", { hostname: deleteTarget.hostname })
+            : ""
+        }
         confirmValue={deleteTarget?.hostname ?? ""}
-        confirmLabel="hostname"
+        confirmLabel={t("sites.confirmHostname")}
         busy={deleting}
         error={deleteError}
         onCancel={() => {

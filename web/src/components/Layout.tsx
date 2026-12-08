@@ -143,7 +143,7 @@ export function Layout() {
             {t("common.brand")}
           </div>
           <div className="flex items-center gap-1.5">
-            <LanguageSelect compact />
+            <LanguageSelect flag />
             <Button
               variant="outline"
               size="icon"

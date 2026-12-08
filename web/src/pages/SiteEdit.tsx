@@ -40,6 +40,7 @@ import { api } from "@/lib/api";
 import { parseUpstream } from "@/lib/upstream";
 import { ArrowLeft, Check, Copy, ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 type AuthMode = "none" | "app_oidc" | "forward_auth";
@@ -170,6 +171,7 @@ function draftFromMeta(meta: SiteMeta): SiteDraft {
 }
 
 export function SiteEditPage() {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const errorRef = useRef<HTMLDivElement>(null);
@@ -190,8 +192,8 @@ export function SiteEditPage() {
   useEffect(() => {
     if (!hostnameCopied) return;
 
-    const t = window.setTimeout(() => setHostnameCopied(false), 1600);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setHostnameCopied(false), 1600);
+    return () => window.clearTimeout(timer);
   }, [hostnameCopied]);
 
   useEffect(() => {
@@ -323,13 +325,13 @@ export function SiteEditPage() {
 
       if (result.oidcClientSecret) {
         setCreatedSecret(result.oidcClientSecret);
-        setMessage("Site updated — copy the new OIDC client secret below.");
+        setMessage(t("siteForm.updatedSecret"));
       } else {
-        setMessage("Site updated");
+        setMessage(t("siteForm.updated"));
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setError(msg || "Failed to update site");
+      setError(msg || t("siteForm.updateFailed"));
       requestAnimationFrame(() => {
         errorRef.current?.scrollIntoView({
           behavior: "smooth",
@@ -351,7 +353,10 @@ export function SiteEditPage() {
     setError(null);
     try {
       await api(`/api/sites/${id}`, { method: "DELETE" });
-      navigate("/sites", { replace: true, state: { message: "Site deleted" } });
+      navigate("/sites", {
+        replace: true,
+        state: { message: t("siteForm.deletedNav") },
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setDeleting(false);
@@ -359,7 +364,9 @@ export function SiteEditPage() {
   }
 
   if (loading || !draft) {
-    return <p className="text-sm text-muted-foreground">Loading site…</p>;
+    return (
+      <p className="text-sm text-muted-foreground">{t("siteForm.loading")}</p>
+    );
   }
 
   const enablingForwardAuth =
@@ -378,7 +385,7 @@ export function SiteEditPage() {
   return (
     <div className="space-y-6 pb-24">
       <PageHeader
-        title={draft.name.trim() || draft.hostname || "Edit site"}
+        title={draft.name.trim() || draft.hostname || t("siteForm.editTitle")}
         description={
           hostUrl ? (
             <a
@@ -386,13 +393,13 @@ export function SiteEditPage() {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-              title={`Open ${hostUrl}`}
+              title={t("common.openUrl", { url: hostUrl })}
             >
               {hostUrl}
               <ExternalLink className="size-3.5 shrink-0 opacity-70" />
             </a>
           ) : (
-            "Proxy options, Pocket ID OIDC, and forward auth"
+            t("siteForm.editDescription")
           )
         }
         action={
@@ -401,7 +408,7 @@ export function SiteEditPage() {
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            Back to sites
+            {t("siteForm.backToSites")}
           </Link>
         }
       />
@@ -409,21 +416,21 @@ export function SiteEditPage() {
       {message ? <Alert tone="success">{message}</Alert> : null}
       {createdSecret ? (
         <Alert tone="success">
-          <p className="font-medium">OIDC client secret (copy now)</p>
+          <p className="font-medium">{t("siteForm.oidcSecretTitle")}</p>
           <code className="mt-2 block break-all text-xs">{createdSecret}</code>
         </Alert>
       ) : null}
 
       <Card>
         <CardHeader
-          title="Name"
-          description="Display name and icon. Synced to the Pocket ID OIDC client on save."
+          title={t("siteForm.nameCard")}
+          description={t("siteForm.nameCardHintEdit")}
         />
         <CardBody>
           {error && !dirty ? (
             <div ref={errorRef} className="mb-4">
               <Alert tone="danger">
-                <p className="font-medium">Couldn’t save site</p>
+                <p className="font-medium">{t("siteForm.couldNotSave")}</p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm">
                   {error}
                 </p>
@@ -445,7 +452,7 @@ export function SiteEditPage() {
               clientName={draft.name || draft.hostname}
             />
           </div>
-          <Field label="Name">
+          <Field label={t("siteForm.name")}>
             <Input
               value={draft.name}
               onChange={(e) => patchDraft({ name: e.target.value })}
@@ -457,24 +464,20 @@ export function SiteEditPage() {
       </Card>
 
       <Card>
-        <CardHeader
-          title={
-            draft.kind === "redirect" ? "Redirect settings" : "Proxy settings"
-          }
-        />
+        <CardHeader title={t("siteForm.details")} />
         <CardBody>
-          <Field label="Kind">
+          <Field label={t("siteForm.kind")}>
             <Select
               value={draft.kind}
               onChange={(e) => patchDraft({ kind: e.target.value as SiteKind })}
             >
-              <option value="proxy">Proxy</option>
-              <option value="redirect">Redirect</option>
+              <option value="proxy">{t("siteForm.kindProxy")}</option>
+              <option value="redirect">{t("siteForm.kindRedirect")}</option>
             </Select>
           </Field>
           <div className="grid gap-4 md:grid-cols-2">
             <Field
-              label="Hostname"
+              label={t("siteForm.hostname")}
               hint={
                 hostUrl ? (
                   <a
@@ -483,7 +486,7 @@ export function SiteEditPage() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
                   >
-                    Open {hostUrl}
+                    {t("common.openUrl", { url: hostUrl })}
                     <ExternalLink className="size-3 opacity-70" />
                   </a>
                 ) : undefined
@@ -501,10 +504,7 @@ export function SiteEditPage() {
                 placeholder="app:3000"
               />
             ) : (
-              <Field
-                label="Target URL"
-                hint="Absolute URL, e.g. https://new.example.com"
-              >
+              <Field label={t("siteForm.targetUrl")}>
                 <Input
                   value={draft.redirectUrl}
                   onChange={(e) => patchDraft({ redirectUrl: e.target.value })}
@@ -519,14 +519,13 @@ export function SiteEditPage() {
           {draft.kind === "redirect" ? (
             <div className="mb-4 space-y-1">
               <SwitchRow
-                label="Preserve path & query"
-                description="Append the request path and query string onto the target URL."
+                label={t("siteForm.preservePath")}
                 checked={draft.redirectPreservePath}
                 onChange={(redirectPreservePath) =>
                   patchDraft({ redirectPreservePath })
                 }
               />
-              <Field label="Status code">
+              <Field label={t("siteForm.statusCode")}>
                 <Select
                   value={String(draft.redirectStatusCode)}
                   onChange={(e) =>
@@ -536,10 +535,10 @@ export function SiteEditPage() {
                     })
                   }
                 >
-                  <option value="301">301 Permanent</option>
-                  <option value="302">302 Found</option>
-                  <option value="307">307 Temporary</option>
-                  <option value="308">308 Permanent</option>
+                  <option value="301">{t("siteForm.status301")}</option>
+                  <option value="302">{t("siteForm.status302")}</option>
+                  <option value="307">{t("siteForm.status307")}</option>
+                  <option value="308">{t("siteForm.status308")}</option>
                 </Select>
               </Field>
             </div>
@@ -562,14 +561,11 @@ export function SiteEditPage() {
 
       {draft.kind === "proxy" ? (
         <Card>
-          <CardHeader
-            title="Advanced"
-            description="Optional routing tweaks and upstream request headers."
-          />
+          <CardHeader title={t("siteForm.advanced")} />
           <CardBody>
             <Field
-              label="Redirect / to"
-              hint="Leave empty to proxy /. Example: /admin for Pi-hole."
+              label={t("siteForm.rootRedirect")}
+              hint={t("siteForm.rootRedirectHint")}
             >
               <Input
                 value={draft.rootRedirect}
@@ -581,8 +577,8 @@ export function SiteEditPage() {
             </Field>
 
             <Field
-              label="Custom request headers"
-              hint="Sent to the upstream. For forward auth: {http.auth.user.username} / .groups / .email / .name — injected from Pocket ID claims."
+              label={t("siteForm.customHeaders")}
+              hint={t("siteForm.customHeadersHint")}
             >
               <div className="space-y-3">
                 <HeaderPairsEditor
@@ -602,7 +598,7 @@ export function SiteEditPage() {
                     })
                   }
                 >
-                  Add forwarded identity headers
+                  {t("siteForm.addIdentityHeaders")}
                 </Button>
               </div>
             </Field>
@@ -613,21 +609,21 @@ export function SiteEditPage() {
       {draft.kind === "proxy" ? (
         <Card>
           <CardHeader
-            title="Authentication"
-            description="Protect this site with Pocket ID (app OIDC or Caddy forward auth)."
+            title={t("siteForm.auth")}
+            description={t("siteForm.authHint")}
           />
           <CardBody>
-            <Field label="Auth mode">
+            <Field label={t("siteForm.authMode")}>
               <Select
                 value={draft.authMode}
                 onChange={(e) =>
                   patchDraft({ authMode: e.target.value as AuthMode })
                 }
               >
-                <option value="none">No auth (plain reverse proxy)</option>
-                <option value="app_oidc">App has its own OIDC</option>
+                <option value="none">{t("siteForm.authNone")}</option>
+                <option value="app_oidc">{t("siteForm.authAppOidc")}</option>
                 <option value="forward_auth">
-                  Forward auth via caddy-security + Pocket ID
+                  {t("siteForm.authForward")}
                 </option>
               </Select>
             </Field>
@@ -642,10 +638,7 @@ export function SiteEditPage() {
             ) : null}
 
             {enablingForwardAuth ? (
-              <Alert tone="neutral">
-                Saving will create a Pocket ID OIDC client and wire
-                caddy-security forward auth for this hostname.
-              </Alert>
+              <Alert tone="neutral">{t("siteForm.forwardAuthEnabling")}</Alert>
             ) : null}
 
             {draft.authMode === "app_oidc" ? (
@@ -661,28 +654,24 @@ export function SiteEditPage() {
                           patchDraft({ bootstrapOidc: e.target.checked })
                         }
                       />
-                      Bootstrap Pocket ID OIDC client for this app
+                      {t("siteForm.bootstrapOidc")}
                     </label>
                     {draft.bootstrapOidc ? (
-                      <Field
-                        label="Callback URLs"
-                        hint="URL(s) your app expects. Wildcards are supported."
-                      >
+                      <Field label={t("siteForm.callbacks")}>
                         <StringListEditor
                           values={draft.oidcCallbacks}
                           onChange={(oidcCallbacks) =>
                             patchDraft({ oidcCallbacks })
                           }
                           placeholder={`https://${draft.hostname || "app.example.com"}/oauth/callback`}
-                          addLabel="Add callback URL"
+                          addLabel={t("common.add")}
                         />
                       </Field>
                     ) : null}
                   </>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    OIDC client already linked. Update allowed groups below if
-                    needed.
+                    {t("siteForm.oidcLinked")}
                   </p>
                 )}
               </div>
@@ -696,7 +685,7 @@ export function SiteEditPage() {
                     patchDraft({ selectedOidcClientId })
                   }
                 />
-                <Field label="Protect mode">
+                <Field label={t("siteForm.protectMode")}>
                   <Select
                     value={draft.protectMode}
                     onChange={(e) =>
@@ -705,17 +694,19 @@ export function SiteEditPage() {
                       })
                     }
                   >
-                    <option value="all">Protect all paths</option>
-                    <option value="include">Protect only matching paths</option>
+                    <option value="all">{t("siteForm.protectAll")}</option>
+                    <option value="include">
+                      {t("siteForm.protectInclude")}
+                    </option>
                     <option value="exclude">
-                      Protect all except matching paths
+                      {t("siteForm.protectExclude")}
                     </option>
                   </Select>
                 </Field>
                 {draft.protectMode !== "all" ? (
                   <Field
-                    label="Path patterns"
-                    hint="Wildcards are supported, e.g. /api/* or /assets/*"
+                    label={t("siteForm.pathPatterns")}
+                    hint={t("siteForm.pathPatternsHint")}
                   >
                     <StringListEditor
                       values={draft.pathPatterns}
@@ -725,7 +716,7 @@ export function SiteEditPage() {
                           ? "/admin/*"
                           : "/assets/*"
                       }
-                      addLabel="Add path pattern"
+                      addLabel={t("common.add")}
                     />
                   </Field>
                 ) : null}
@@ -735,8 +726,8 @@ export function SiteEditPage() {
             {draft.authMode === "app_oidc" ||
             draft.authMode === "forward_auth" ? (
               <Field
-                label="Allowed user groups"
-                hint="Restrict the Pocket ID OIDC client to these groups. Leave empty to allow any authenticated user."
+                label={t("siteForm.allowedGroups")}
+                hint={t("siteForm.allowedGroupsHint")}
               >
                 <GroupTagsInput
                   groups={groups}
@@ -751,13 +742,15 @@ export function SiteEditPage() {
 
       <Card className="border-destructive/40">
         <CardHeader
-          title="Danger zone"
-          description="Permanently remove this site from Caddy. This cannot be undone."
+          title={t("siteForm.dangerZone")}
+          description={t("siteForm.dangerHint")}
           className="text-destructive"
         />
         <CardBody>
           <p className="mb-3 text-sm text-muted-foreground">
-            Type the hostname below to confirm deletion.
+            {t("common.typeToConfirm", {
+              label: t("sites.confirmHostname"),
+            })}
           </p>
           <div className="mb-4 flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded-lg border border-border/80 bg-muted/40 px-3 py-2 font-mono text-sm">
@@ -767,7 +760,13 @@ export function SiteEditPage() {
               type="button"
               variant="outline"
               size="icon"
-              aria-label={hostnameCopied ? "Copied" : "Copy hostname"}
+              aria-label={
+                hostnameCopied
+                  ? t("common.copied")
+                  : t("common.copyValue", {
+                      label: t("sites.confirmHostname"),
+                    })
+              }
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(draft.hostname);
@@ -792,7 +791,7 @@ export function SiteEditPage() {
               )}
             </Button>
           </div>
-          <Field label="Confirm hostname">
+          <Field label={t("siteForm.confirmHostname")}>
             <Input
               value={deleteConfirm}
               onChange={(e) => setDeleteConfirm(e.target.value)}
@@ -809,7 +808,7 @@ export function SiteEditPage() {
             }
             onClick={() => void remove()}
           >
-            Delete site
+            {t("siteForm.deleteSite")}
           </Button>
         </CardBody>
       </Card>
@@ -818,9 +817,10 @@ export function SiteEditPage() {
         dirty={dirty}
         busy={busy}
         error={error}
-        label="You have unsaved changes"
+        label={t("siteForm.unsaved")}
         detail={draft.hostname || draft.name || undefined}
-        saveLabel="Save"
+        saveLabel={t("siteForm.saveCta")}
+        discardLabel={t("common.discard")}
         saveDisabled={!canSave}
         onSave={() => void save()}
         onDiscard={discard}

@@ -2,11 +2,12 @@ import { Button, Field, Input } from "@/components/ui";
 import { Check, Copy, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 
 export function ConfirmDeleteDialog({
   open,
-  title = "Delete site",
-  description = "This permanently removes the site from Caddy and cannot be undone.",
+  title,
+  description,
   confirmValue,
   confirmLabel = "hostname",
   busy,
@@ -25,6 +26,9 @@ export function ConfirmDeleteDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useTranslation();
+  const resolvedTitle = title ?? t("deleteDialog.title");
+  const resolvedDescription = description ?? t("deleteDialog.description");
   const titleId = useId();
   const [typed, setTyped] = useState("");
   const [copied, setCopied] = useState(false);
@@ -39,8 +43,8 @@ export function ConfirmDeleteDialog({
   useEffect(() => {
     if (!copied) return;
 
-    const t = window.setTimeout(() => setCopied(false), 1600);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
   }, [copied]);
 
   useEffect(() => {
@@ -97,13 +101,15 @@ export function ConfirmDeleteDialog({
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 id={titleId} className="text-lg font-semibold tracking-tight">
-              {title}
+              {resolvedTitle}
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {resolvedDescription}
+            </p>
           </div>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t("common.close")}
             disabled={busy}
             className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
             onClick={onCancel}
@@ -113,7 +119,7 @@ export function ConfirmDeleteDialog({
         </div>
 
         <p className="mb-2 text-sm text-muted-foreground">
-          Type the {confirmLabel} to confirm.
+          {t("common.typeToConfirm", { label: confirmLabel })}
         </p>
         <div className="mb-4 flex items-center gap-2">
           <code className="min-w-0 flex-1 truncate rounded-lg border border-border/80 bg-muted/40 px-3 py-2 font-mono text-sm">
@@ -123,7 +129,11 @@ export function ConfirmDeleteDialog({
             type="button"
             variant="outline"
             size="icon"
-            aria-label={copied ? "Copied" : `Copy ${confirmLabel}`}
+            aria-label={
+              copied
+                ? t("common.copied")
+                : t("common.copyValue", { label: confirmLabel })
+            }
             onClick={() => void copyValue()}
           >
             {copied ? (
@@ -134,7 +144,7 @@ export function ConfirmDeleteDialog({
           </Button>
         </div>
 
-        <Field label={`Confirm ${confirmLabel}`}>
+        <Field label={t("common.confirmField", { label: confirmLabel })}>
           <Input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
@@ -154,7 +164,7 @@ export function ConfirmDeleteDialog({
 
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" disabled={busy} onClick={onCancel}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button
             variant="destructive"
@@ -162,7 +172,7 @@ export function ConfirmDeleteDialog({
             disabled={busy || !matches}
             onClick={onConfirm}
           >
-            Delete
+            {t("common.delete")}
           </Button>
         </div>
       </div>
