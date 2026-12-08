@@ -121,6 +121,8 @@ function applyBootstrapSchema(sqlite: Database.Database) {
       allowed_groups_json TEXT DEFAULT '[]',
       caddy_route_id TEXT,
       ssl_enabled INTEGER NOT NULL DEFAULT 1,
+      cert_mode TEXT NOT NULL DEFAULT 'new_host',
+      cert_subjects_json TEXT NOT NULL DEFAULT '[]',
       enabled INTEGER NOT NULL DEFAULT 1,
       websockets INTEGER NOT NULL DEFAULT 1,
       force_ssl INTEGER NOT NULL DEFAULT 1,

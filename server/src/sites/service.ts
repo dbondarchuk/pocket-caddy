@@ -1,6 +1,11 @@
 import { eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import type { AuditService } from "../audit/log.js";
+import {
+  ensureTlsPolicyForMode,
+  isCertMode,
+  type CertMode,
+} from "../caddy/acme.js";
 import type { CaddyClient } from "../caddy/client.js";
 import {
   listSiteSummaries,
@@ -29,6 +34,8 @@ import {
   type CustomHeader,
   type ProtectMode,
 } from "../security/caddySecurity.js";
+
+export type { CertMode };
 
 export type AuthMode = "none" | "app_oidc" | "forward_auth";
 export type SiteKind = "proxy" | "redirect";
@@ -72,6 +79,13 @@ export type CreateSiteInput = {
   rootRedirect?: string;
   /** Upstream request headers (values may use Caddy placeholders). */
   customHeaders?: CustomHeader[];
+  /** How TLS is obtained / reused for this hostname */
+  certMode?: CertMode;
+  /** Subjects for a chosen existing TLS automation policy */
+  certSubjects?: string[];
+  /** DNS-01 provider module config when issuing new_host / new_wildcard */
+  dnsProvider?: Record<string, unknown> | null;
+  acmeEmail?: string | null;
 } & SiteProxyOptions;
 
 export type UpdateSiteInput = {
@@ -95,6 +109,10 @@ export type UpdateSiteInput = {
   rotateClientSecret?: boolean;
   rootRedirect?: string;
   customHeaders?: CustomHeader[];
+  certMode?: CertMode;
+  certSubjects?: string[];
+  dnsProvider?: Record<string, unknown> | null;
+  acmeEmail?: string | null;
 } & SiteProxyOptions;
 
 export type SiteMetaView = {
@@ -115,6 +133,8 @@ export type SiteMetaView = {
   allowedGroups: string[];
   caddyRouteId: string | null;
   sslEnabled: boolean;
+  certMode: CertMode;
+  certSubjects: string[];
   enabled: boolean;
   websockets: boolean;
   forceSsl: boolean;
@@ -180,6 +200,24 @@ export class SitesService {
   private mapMeta(r: typeof sitesMeta.$inferSelect): SiteMetaView {
     const authMode = r.authMode as AuthMode;
     const kind = (r.kind === "redirect" ? "redirect" : "proxy") as SiteKind;
+    const certModeRaw = (r as { certMode?: string }).certMode || "new_host";
+    const certMode: CertMode = isCertMode(certModeRaw)
+      ? certModeRaw
+      : "new_host";
+
+    let certSubjects: string[] = [];
+    try {
+      const parsed = JSON.parse(
+        (r as { certSubjectsJson?: string }).certSubjectsJson || "[]",
+      );
+
+      certSubjects = Array.isArray(parsed)
+        ? parsed.map((s) => String(s)).filter(Boolean)
+        : [];
+    } catch {
+      certSubjects = [];
+    }
+
     return {
       id: r.id,
       hostname: r.hostname,
@@ -198,6 +236,8 @@ export class SitesService {
       allowedGroups: JSON.parse(r.allowedGroupsJson || "[]") as string[],
       caddyRouteId: r.caddyRouteId,
       sslEnabled: bool(r.sslEnabled, true),
+      certMode,
+      certSubjects,
       enabled: bool(r.enabled, true),
       websockets: bool(r.websockets, true),
       forceSsl: bool(r.forceSsl, true),
@@ -412,6 +452,16 @@ export class SitesService {
         });
 
         after = mergeSecurityGlobal(after, built.globalSecurity);
+        const certApplied = this.applyCertModeToConfig(after, {
+          hostname: input.hostname,
+          sslEnabled: flags.sslEnabled,
+          certMode: input.certMode,
+          certSubjects: input.certSubjects,
+          dnsProvider: input.dnsProvider,
+          acmeEmail: input.acmeEmail,
+        });
+
+        after = certApplied.config;
         after = this.applyHttpsPolicy(after);
         const diff = summarizeConfigDiff(before, after);
         await opts.caddy.loadConfig(after);
@@ -434,6 +484,8 @@ export class SitesService {
           caddyRouteId: siteId,
           rootRedirect,
           customHeaders,
+          certMode: certApplied.certMode,
+          certSubjects: certApplied.certSubjects,
           ...flags,
         });
 
@@ -463,6 +515,16 @@ export class SitesService {
       forceSsl: flags.forceSsl,
     });
 
+    const certApplied = this.applyCertModeToConfig(after, {
+      hostname: input.hostname,
+      sslEnabled: flags.sslEnabled,
+      certMode: input.certMode,
+      certSubjects: input.certSubjects,
+      dnsProvider: input.dnsProvider,
+      acmeEmail: input.acmeEmail,
+    });
+
+    after = certApplied.config;
     after = this.applyHttpsPolicy(after);
     const diff = summarizeConfigDiff(before, after);
     await opts.caddy.loadConfig(after);
@@ -478,6 +540,8 @@ export class SitesService {
       redirectPreservePath,
       redirectStatusCode,
       authMode,
+      certMode: certApplied.certMode,
+      certSubjects: certApplied.certSubjects,
       protectMode: kind === "redirect" ? "all" : (input.protectMode ?? "all"),
       pathPatterns: kind === "redirect" ? [] : (input.pathPatterns ?? []),
       pocketIdClientId,
@@ -1181,6 +1245,25 @@ export class SitesService {
       after = mergeSecurityGlobal(after, securityGlobal);
     }
 
+    const certMode =
+      opts.input.certMode ?? existing.certMode ?? ("new_host" as CertMode);
+
+    const certSubjects =
+      opts.input.certSubjects !== undefined
+        ? opts.input.certSubjects
+        : existing.certSubjects;
+
+    const certApplied = this.applyCertModeToConfig(after, {
+      hostname,
+      sslEnabled: flags.sslEnabled,
+      certMode,
+      certSubjects,
+      dnsProvider: opts.input.dnsProvider,
+      acmeEmail: opts.input.acmeEmail,
+    });
+
+    after = certApplied.config;
+
     // Persist meta first so policy uses new values (backfill upstream when found)
     this.saveMeta({
       id: existing.id,
@@ -1201,6 +1284,8 @@ export class SitesService {
       caddyRouteId: existing.caddyRouteId || existing.id,
       rootRedirect,
       customHeaders,
+      certMode: certApplied.certMode,
+      certSubjects: certApplied.certSubjects,
       ...flags,
     });
 
@@ -1354,6 +1439,8 @@ export class SitesService {
     hostname: string;
     upstream: string;
     name?: string;
+    certMode?: CertMode;
+    certSubjects?: string[];
   }) {
     this.saveMeta({
       id: meta.siteId,
@@ -1367,11 +1454,54 @@ export class SitesService {
       allowedGroups: [],
       caddyRouteId: meta.siteId,
       sslEnabled: true,
+      certMode: meta.certMode ?? "new_host",
+      certSubjects: meta.certSubjects ?? [],
       enabled: true,
       websockets: true,
       forceSsl: true,
       hsts: false,
     });
+  }
+
+  /**
+   * Apply cert mode to Caddy TLS automation when SSL is enabled.
+   * Returns subjects stored for the site meta row.
+   */
+  applyCertModeToConfig(
+    config: Record<string, unknown>,
+    opts: {
+      hostname: string;
+      sslEnabled: boolean;
+      certMode?: CertMode | null;
+      certSubjects?: string[] | null;
+      dnsProvider?: Record<string, unknown> | null;
+      acmeEmail?: string | null;
+    },
+  ): {
+    config: Record<string, unknown>;
+    certMode: CertMode;
+    certSubjects: string[];
+  } {
+    const certMode: CertMode =
+      opts.certMode && isCertMode(opts.certMode) ? opts.certMode : "new_host";
+
+    if (!opts.sslEnabled) {
+      return { config, certMode, certSubjects: [] };
+    }
+
+    const result = ensureTlsPolicyForMode(config, {
+      hostname: opts.hostname,
+      mode: certMode,
+      dnsProvider: opts.dnsProvider,
+      email: opts.acmeEmail,
+      certSubjects: opts.certSubjects,
+    });
+
+    return {
+      config: result.config,
+      certMode: result.mode,
+      certSubjects: result.subjects,
+    };
   }
 
   private snapshot(config: unknown, label: string, createdBy?: string) {
@@ -1404,6 +1534,8 @@ export class SitesService {
     allowedGroups: string[];
     caddyRouteId: string;
     sslEnabled: boolean;
+    certMode?: CertMode;
+    certSubjects?: string[];
     enabled: boolean;
     websockets: boolean;
     forceSsl: boolean;
@@ -1428,6 +1560,15 @@ export class SitesService {
 
     const rootRedirect = normalizeRootRedirect(meta.rootRedirect);
     const customHeaders = normalizeCustomHeaders(meta.customHeaders);
+    const certMode: CertMode =
+      meta.certMode && isCertMode(meta.certMode) ? meta.certMode : "new_host";
+
+    const certSubjects = Array.isArray(meta.certSubjects)
+      ? meta.certSubjects.map((s) => String(s).trim()).filter(Boolean)
+      : [];
+
+    const certSubjectsJson = JSON.stringify(certSubjects);
+
     this.db
       .insert(sitesMeta)
       .values({
@@ -1448,6 +1589,8 @@ export class SitesService {
         allowedGroupsJson: JSON.stringify(meta.allowedGroups),
         caddyRouteId: meta.caddyRouteId,
         sslEnabled: meta.sslEnabled,
+        certMode,
+        certSubjectsJson,
         enabled: meta.enabled,
         websockets: meta.websockets,
         forceSsl: meta.forceSsl,
@@ -1475,6 +1618,8 @@ export class SitesService {
           allowedGroupsJson: JSON.stringify(meta.allowedGroups),
           caddyRouteId: meta.caddyRouteId,
           sslEnabled: meta.sslEnabled,
+          certMode,
+          certSubjectsJson,
           enabled: meta.enabled,
           websockets: meta.websockets,
           forceSsl: meta.forceSsl,

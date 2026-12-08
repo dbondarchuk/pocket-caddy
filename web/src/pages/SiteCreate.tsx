@@ -1,3 +1,8 @@
+import {
+  CertModeSelect,
+  defaultCertModeValue,
+  type CertModeValue,
+} from "@/components/CertModeSelect";
 import { GroupTagsInput, type PocketGroup } from "@/components/GroupTagsInput";
 import {
   FORWARD_AUTH_CLAIM_HEADERS,
@@ -62,6 +67,9 @@ export function SiteCreatePage() {
     hsts: false,
     websockets: true,
   });
+
+  const [certModeValue, setCertModeValue] =
+    useState<CertModeValue>(defaultCertModeValue);
 
   const [authMode, setAuthMode] = useState<
     "none" | "app_oidc" | "forward_auth"
@@ -142,6 +150,12 @@ export function SiteCreatePage() {
                     : undefined,
                 rootRedirect: rootRedirect.trim(),
                 customHeaders: compactHeaderPairs(customHeaders),
+                ...(flags.sslEnabled
+                  ? {
+                      certMode: certModeValue.certMode,
+                      certSubjects: certModeValue.certSubjects,
+                    }
+                  : {}),
               },
       });
 
@@ -310,6 +324,13 @@ export function SiteCreatePage() {
             onChange={setFlags}
             hideWebsockets={kind === "redirect"}
           />
+          {flags.sslEnabled ? (
+            <CertModeSelect
+              hostname={hostname}
+              value={certModeValue}
+              onChange={setCertModeValue}
+            />
+          ) : null}
 
           {kind === "proxy" ? (
             <>

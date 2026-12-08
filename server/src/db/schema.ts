@@ -88,6 +88,10 @@ export const sitesMeta = sqliteTable("sites_meta", {
   sslEnabled: integer("ssl_enabled", { mode: "boolean" })
     .notNull()
     .default(true),
+  /** new_host | existing_host | new_wildcard | existing_wildcard */
+  certMode: text("cert_mode").notNull().default("new_host"),
+  /** Subjects from the chosen TLS automation policy (JSON string[]) */
+  certSubjectsJson: text("cert_subjects_json").notNull().default("[]"),
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   websockets: integer("websockets", { mode: "boolean" })
     .notNull()

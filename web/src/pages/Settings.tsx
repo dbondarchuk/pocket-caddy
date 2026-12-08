@@ -1,3 +1,8 @@
+import {
+  CertModeSelect,
+  defaultCertModeValue,
+  type CertModeValue,
+} from "@/components/CertModeSelect";
 import { OidcClientSelect } from "@/components/OidcClientSelect";
 import {
   Alert,
@@ -61,6 +66,8 @@ export function SettingsPage() {
   const [domainNextSteps, setDomainNextSteps] = useState<string[]>([]);
   const [dnsProviders, setDnsProviders] = useState<DnsProviderOption[]>([]);
   const [dnsProviderId, setDnsProviderId] = useState("");
+  const [certModeValue, setCertModeValue] =
+    useState<CertModeValue>(defaultCertModeValue);
 
   async function load() {
     const next = await api<Settings>("/api/settings");
@@ -384,6 +391,11 @@ export function SettingsPage() {
                 ))}
             </Select>
           </Field>
+          <CertModeSelect
+            hostname={publicHostname}
+            value={certModeValue}
+            onChange={setCertModeValue}
+          />
           {!settings.acmeEmail?.trim() ? (
             <Alert>
               Set an ACME email in Application settings below before issuing
@@ -435,6 +447,8 @@ export function SettingsPage() {
                       upstream: appUpstream,
                       clientId: oidcClientId || undefined,
                       dnsProviderId: dnsProviderId || undefined,
+                      certMode: certModeValue.certMode,
+                      certSubjects: certModeValue.certSubjects,
                     },
                   });
 

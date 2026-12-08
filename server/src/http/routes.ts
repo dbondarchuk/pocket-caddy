@@ -12,7 +12,13 @@ import {
   ensurePocketCaddyOidcLogos,
   resolvePocketCaddyLogos,
 } from "../branding/pocketCaddyIcon.js";
-import { mergeDns01TlsPolicy } from "../caddy/acme.js";
+import {
+  CERT_MODES,
+  ensureTlsPolicyForMode,
+  listTlsCertOptions,
+  mergeDns01TlsPolicy,
+  type CertMode,
+} from "../caddy/acme.js";
 import { generateCaddyBootstrap } from "../caddy/bootstrap.js";
 import {
   inspectConfiguredHosts,
@@ -38,6 +44,52 @@ import {
 
 /** Stable Caddy site id for the Pocket-Caddy UI reverse proxy. */
 const POCKET_CADDY_PROXY_SITE_ID = "pocketcaddy_proxy";
+
+const certModeSchema = z.enum(CERT_MODES as [CertMode, ...CertMode[]]);
+
+function resolveDnsProviderConfig(
+  ctx: AppContext,
+  opts: {
+    dnsProviderId?: string | null;
+    dnsValues?: Record<string, string>;
+    /** When true and id empty, pick applied/saved provider */
+    auto?: boolean;
+  },
+): {
+  dnsProviderId: string | null;
+  dnsProviderConfig: Record<string, unknown> | null;
+} {
+  const choice = (opts.dnsProviderId ?? "").trim();
+  let dnsProviderId: string | null =
+    choice && choice.toLowerCase() !== "none" ? choice : null;
+
+  if (!choice && opts.auto !== false) {
+    const listed = ctx.dns.listWithStatus([]);
+    dnsProviderId =
+      listed.find((p) => p.appliedToCaddy && p.configured)?.id ||
+      listed.find((p) => p.configured)?.id ||
+      null;
+  }
+
+  if (choice.toLowerCase() === "none") {
+    return { dnsProviderId: null, dnsProviderConfig: null };
+  }
+
+  if (!dnsProviderId) {
+    return { dnsProviderId: null, dnsProviderConfig: null };
+  }
+
+  const provider = getProvider(dnsProviderId);
+  if (!provider) throw new Error("Unknown DNS provider");
+
+  const dnsProviderConfig = (
+    opts.dnsValues
+      ? provider.buildProviderConfig(opts.dnsValues)
+      : ctx.dns.getResolvedConfig(dnsProviderId)
+  ) as Record<string, unknown>;
+
+  return { dnsProviderId, dnsProviderConfig };
+}
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/health", async () => ({
@@ -632,7 +684,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
          */
         dnsProviderId: z.string().optional(),
         dnsValues: z.record(z.string()).optional(),
+        /** @deprecated use certMode=new_wildcard */
         wildcard: z.boolean().optional(),
+        certMode: certModeSchema.optional(),
+        certSubjects: z.array(z.string()).optional(),
         /**
          * Update / create the Pocket-Caddy OIDC client for the new public URL.
          * Defaults to true when Pocket ID is configured.
@@ -664,6 +719,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         settings.pocketIdUrl && ctx.settings.hasSecret("pocket_id_api_key"),
       );
 
+    const certMode: CertMode =
+      body.certMode ?? (body.wildcard ? "new_wildcard" : "new_host");
+
     try {
       let config = await caddy.getConfig();
       config = ensureHttpServer(config);
@@ -679,50 +737,48 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         ],
       });
 
-      const dnsChoice = (body.dnsProviderId ?? "").trim();
-      let dnsProviderId: string | null =
-        dnsChoice && dnsChoice.toLowerCase() !== "none" ? dnsChoice : null;
-
-      if (!dnsChoice) {
-        const listed = ctx.dns.listWithStatus([]);
-        dnsProviderId =
-          listed.find((p) => p.appliedToCaddy && p.configured)?.id ||
-          listed.find((p) => p.configured)?.id ||
-          null;
-      }
-
-      let tlsMode: "dns01" | "http01" = "http01";
-      if (dnsProviderId) {
-        const provider = getProvider(dnsProviderId);
-        if (!provider) {
-          return reply.code(400).send({ error: "Unknown DNS provider" });
-        }
-
-        let dnsProviderConfig: Record<string, unknown>;
-        try {
-          dnsProviderConfig = (
-            body.dnsValues
-              ? provider.buildProviderConfig(body.dnsValues)
-              : ctx.dns.getResolvedConfig(dnsProviderId)
-          ) as Record<string, unknown>;
-        } catch (err) {
-          return reply.code(400).send({
-            error:
-              err instanceof Error
-                ? err.message
-                : "DNS provider credentials missing — save them under DNS first",
-          });
-        }
-
-        mergeDns01TlsPolicy(config, {
-          hostname,
-          wildcard: body.wildcard,
-          email: settings.acmeEmail,
-          dnsProvider: dnsProviderConfig,
+      let dnsProviderId: string | null = null;
+      let dnsProviderConfig: Record<string, unknown> | null = null;
+      try {
+        const resolved = resolveDnsProviderConfig(ctx, {
+          dnsProviderId: body.dnsProviderId,
+          dnsValues: body.dnsValues,
+          auto: true,
         });
 
-        tlsMode = "dns01";
+        dnsProviderId = resolved.dnsProviderId;
+        dnsProviderConfig = resolved.dnsProviderConfig;
+      } catch (err) {
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
+
+      let certSubjects: string[] = body.certSubjects ?? [];
+      try {
+        const tls = ensureTlsPolicyForMode(config, {
+          hostname,
+          mode: certMode,
+          dnsProvider: dnsProviderConfig,
+          email: settings.acmeEmail,
+          certSubjects: body.certSubjects,
+        });
+
+        config = tls.config;
+        certSubjects = tls.subjects;
+      } catch (err) {
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+
+      const tlsMode =
+        certMode === "new_wildcard" ||
+        (certMode === "new_host" && Boolean(dnsProviderConfig))
+          ? "dns01"
+          : certMode.startsWith("existing")
+            ? "existing"
+            : "http01";
 
       await caddy.loadConfig(config);
       ctx.sites.rememberPlainProxy({
@@ -730,6 +786,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         hostname,
         upstream: body.upstream,
         name: "Pocket-Caddy",
+        certMode,
+        certSubjects,
       });
 
       ctx.settings.patch({ pocketCaddyDomain: publicUrl });
@@ -836,9 +894,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       });
 
       const nextSteps = [
-        tlsMode === "dns01"
-          ? `TLS uses DNS-01 via ${dnsProviderId} — wait a minute for the cert, then open ${publicUrl}`
-          : `TLS uses HTTP-01 — ensure port 80 reaches Caddy, wait for the cert, then open ${publicUrl}`,
+        tlsMode === "existing"
+          ? `Reusing TLS policy subjects: ${certSubjects.join(", ")}`
+          : tlsMode === "dns01"
+            ? `TLS ${certMode} via DNS-01 (${dnsProviderId}) — wait a minute for the cert, then open ${publicUrl}`
+            : `TLS uses HTTP-01 — ensure port 80 reaches Caddy, wait for the cert, then open ${publicUrl}`,
       ];
 
       if (oidc) {
@@ -857,6 +917,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         siteId,
         publicUrl,
         tlsMode,
+        certMode,
+        certSubjects,
         dnsProviderId,
         oidc,
         nextSteps,
@@ -1363,6 +1425,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           )
           .optional()
           .default([]),
+        certMode: certModeSchema.optional(),
+        certSubjects: z.array(z.string()).optional(),
+        dnsProviderId: z.string().optional(),
       })
       .superRefine((val, ctx) => {
         if (val.kind === "redirect") {
@@ -1397,6 +1462,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       }
     }
 
+    let dnsProvider: Record<string, unknown> | null = null;
+    try {
+      dnsProvider = resolveDnsProviderConfig(ctx, {
+        dnsProviderId: body.dnsProviderId,
+        auto: true,
+      }).dnsProviderConfig;
+    } catch (err) {
+      caddy.close();
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
     try {
       const pocket = createPocketIdFromSettings(ctx.settings);
       const result = await ctx.sites.createSite({
@@ -1404,7 +1482,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         pocketId: pocket,
         pocketIdIssuer: ctx.settings.getAll().pocketIdUrl,
         settings: ctx.settings,
-        input: body,
+        input: {
+          ...body,
+          dnsProvider,
+          acmeEmail: ctx.settings.getAll().acmeEmail,
+        },
         actor: req.sessionUser?.email ?? undefined,
       });
 
@@ -1492,6 +1574,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
             }),
           )
           .optional(),
+        certMode: certModeSchema.optional(),
+        certSubjects: z.array(z.string()).optional(),
+        dnsProviderId: z.string().optional(),
       })
       .parse(req.body ?? {});
 
@@ -1509,12 +1594,35 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       }
     }
 
+    let dnsProvider: Record<string, unknown> | null | undefined;
+    if (body.dnsProviderId !== undefined || body.certMode) {
+      try {
+        dnsProvider = resolveDnsProviderConfig(ctx, {
+          dnsProviderId: body.dnsProviderId,
+          auto: true,
+        }).dnsProviderConfig;
+      } catch (err) {
+        caddy.close();
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
     try {
       const pocket = createPocketIdFromSettings(ctx.settings);
       return await ctx.sites.updateSite({
         caddy,
         siteId: id,
-        input: body,
+        input: {
+          ...body,
+          ...(dnsProvider !== undefined
+            ? {
+                dnsProvider,
+                acmeEmail: ctx.settings.getAll().acmeEmail,
+              }
+            : {}),
+        },
         pocketId: pocket,
         pocketIdIssuer: ctx.settings.getAll().pocketIdUrl,
         settings: ctx.settings,
@@ -1860,6 +1968,45 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         note: "Served certificates are discovered via TLS handshake. This is not a complete inventory of Caddy internal storage.",
         automation,
         served,
+      };
+    } finally {
+      caddy.close();
+    }
+  });
+
+  /** Cert mode choices for a hostname from live TLS automation policies. */
+  app.get("/api/certs/options", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const q = z
+      .object({ hostname: z.string().optional() })
+      .parse(req.query ?? {});
+
+    const hostname = (q.hostname ?? "").trim().toLowerCase();
+    const hasDnsProvider = ctx.dns.listWithStatus([]).some((p) => p.configured);
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) {
+      return {
+        hostname,
+        hasDnsProvider,
+        options: listTlsCertOptions({}, hostname, { hasDnsProvider }),
+      };
+    }
+
+    try {
+      const config = await caddy.getConfig();
+      return {
+        hostname,
+        hasDnsProvider,
+        options: listTlsCertOptions(
+          config as Record<string, unknown>,
+          hostname,
+          {
+            hasDnsProvider,
+          },
+        ),
       };
     } finally {
       caddy.close();

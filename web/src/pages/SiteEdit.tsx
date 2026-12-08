@@ -1,3 +1,9 @@
+import {
+  CertModeSelect,
+  defaultCertModeValue,
+  type CertMode,
+  type CertModeValue,
+} from "@/components/CertModeSelect";
 import { FloatingDirtyBar } from "@/components/FloatingDirtyBar";
 import { GroupTagsInput, type PocketGroup } from "@/components/GroupTagsInput";
 import {
@@ -57,6 +63,8 @@ type SiteMeta = {
   pocketIdClientId: string | null;
   allowedGroups: string[];
   sslEnabled: boolean;
+  certMode?: CertMode;
+  certSubjects?: string[];
   enabled: boolean;
   websockets: boolean;
   forceSsl: boolean;
@@ -85,6 +93,7 @@ type SiteDraft = {
   rootRedirect: string;
   customHeaders: HeaderPair[];
   flags: SiteProxyFlags;
+  certModeValue: CertModeValue;
 };
 
 function normalizeDraft(d: SiteDraft): string {
@@ -108,11 +117,17 @@ function normalizeDraft(d: SiteDraft): string {
     rootRedirect: d.rootRedirect.trim(),
     customHeaders: compactHeaderPairs(d.customHeaders),
     flags: d.flags,
+    certModeValue: d.certModeValue,
   });
 }
 
 function draftFromMeta(meta: SiteMeta): SiteDraft {
   const status = meta.redirectStatusCode;
+  const certMode = meta.certMode || "new_host";
+  const certSubjects = Array.isArray(meta.certSubjects)
+    ? meta.certSubjects
+    : [];
+
   return {
     hostname: meta.hostname,
     name: meta.name || "",
@@ -141,6 +156,15 @@ function draftFromMeta(meta: SiteMeta): SiteDraft {
       forceSsl: meta.forceSsl !== false,
       hsts: Boolean(meta.hsts),
       websockets: meta.websockets !== false,
+    },
+    certModeValue: {
+      ...defaultCertModeValue,
+      certMode,
+      certSubjects,
+      optionId:
+        certMode === "existing_host" || certMode === "existing_wildcard"
+          ? `${certMode}:0`
+          : certMode,
     },
   };
 }
@@ -215,6 +239,10 @@ export function SiteEditPage() {
       allowedGroups: [...baseline.allowedGroups],
       oidcCallbacks: [...baseline.oidcCallbacks],
       flags: { ...baseline.flags },
+      certModeValue: {
+        ...baseline.certModeValue,
+        certSubjects: [...baseline.certModeValue.certSubjects],
+      },
     });
 
     setError(null);
@@ -249,6 +277,8 @@ export function SiteEditPage() {
                 authMode: "none",
                 ...draft.flags,
                 websockets: false,
+                certMode: draft.certModeValue.certMode,
+                certSubjects: draft.certModeValue.certSubjects,
               }
             : {
                 hostname: draft.hostname,
@@ -278,6 +308,8 @@ export function SiteEditPage() {
                 rootRedirect: draft.rootRedirect.trim(),
                 customHeaders: compactHeaderPairs(draft.customHeaders),
                 ...draft.flags,
+                certMode: draft.certModeValue.certMode,
+                certSubjects: draft.certModeValue.certSubjects,
               },
       });
 
@@ -518,6 +550,13 @@ export function SiteEditPage() {
             onChange={(flags) => patchDraft({ flags })}
             hideWebsockets={draft.kind === "redirect"}
           />
+          {draft.flags.sslEnabled ? (
+            <CertModeSelect
+              hostname={draft.hostname}
+              value={draft.certModeValue}
+              onChange={(certModeValue) => patchDraft({ certModeValue })}
+            />
+          ) : null}
         </CardBody>
       </Card>
 
