@@ -17,4 +17,5 @@ server/dist/
 *.key
 *.crt
 bootstrap-output/
+mocks/data/
 web/src/i18n/scripts/*.translation-cache.json

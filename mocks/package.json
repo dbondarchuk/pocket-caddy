@@ -1,0 +1,28 @@
+{
+  "name": "@pocket-caddy/mocks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "tsx src/run.ts both",
+    "dev": "tsx watch src/run.ts both",
+    "caddy": "tsx src/run.ts caddy",
+    "pocketid": "tsx src/run.ts pocketid",
+    "reset": "tsx src/reset.ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1"
+  },
+  "devDependencies": {
+    "@pocket-caddy/eslint-config": "*",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.13.10",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

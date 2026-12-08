@@ -478,7 +478,7 @@
   resolved "https://registry.npmjs.org/@pkgr/core/-/core-0.3.6.tgz"
   integrity sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==
 
-"@pocket-caddy/eslint-config@file:/Users/dmytro/projects/pocket-caddy/packages/eslint-config":
+"@pocket-caddy/eslint-config@*", "@pocket-caddy/eslint-config@file:/Users/dmytro/projects/pocket-caddy/packages/eslint-config":
   version "0.1.0"
   resolved "file:packages/eslint-config"
   dependencies:
@@ -486,6 +486,12 @@
     eslint-config-prettier "^10.1.8"
     eslint-plugin-prettier "^5.5.4"
     eslint-plugin-react-hooks "^5.2.0"
+
+"@pocket-caddy/mocks@*", "@pocket-caddy/mocks@file:/Users/dmytro/projects/pocket-caddy/mocks":
+  version "0.1.0"
+  resolved "file:mocks"
+  dependencies:
+    better-sqlite3 "^11.8.1"
 
 "@pocket-caddy/server@file:/Users/dmytro/projects/pocket-caddy/server":
   version "0.1.0"

@@ -17,11 +17,11 @@ Browser → Pocket-Caddy (:8080) → Caddy Remote Admin (mTLS)
 
 ## Stack
 
-| Piece | Tech |
-| --- | --- |
-| API | Fastify + TypeScript |
-| UI | React + Vite + Tailwind |
-| Data | SQLite (`APP_DATA_DIR`) |
+| Piece  | Tech                               |
+| ------ | ---------------------------------- |
+| API    | Fastify + TypeScript               |
+| UI     | React + Vite + Tailwind            |
+| Data   | SQLite (`APP_DATA_DIR`)            |
 | Deploy | Single Docker image / Node process |
 
 ## Requirements
@@ -63,19 +63,19 @@ To build locally instead of pulling GHCR: `docker compose -f docker-compose.yml 
 
 ### Environment
 
-| Variable | Purpose |
-| --- | --- |
-| `APP_ADDR` | Listen address (default `:8080`) |
-| `APP_DATA_DIR` | SQLite + backups (default `/data`) |
-| `POCKET_CADDY_SECRET_KEY` | Encrypts secrets at rest (min 16 chars) |
-| `POCKET_CADDY_DOMAIN` | Public URL of Pocket-Caddy (OIDC callbacks) |
-| `CADDY_ADMIN_URL` | Initial Remote Admin URL (seed only) |
-| `CADDY_CLIENT_CERT` / `CADDY_CLIENT_KEY` / `CADDY_CA_CERT` | mTLS PEMs or paths (seed only) |
-| `POCKET_ID_URL` / `POCKET_ID_API_KEY` | Initial Pocket ID (seed only) |
-| `POCKET_CADDY_AUTH_ENABLED` / `POCKET_CADDY_AUTH_GROUP` | Initial app auth policy (seed only) |
-| `ACME_EMAIL` | Let’s Encrypt contact (seed only) |
-| `SETUP_ALLOWED_CIDRS` | CIDRs allowed during anonymous setup |
-| `SETUP_SECRET` | Optional one-time setup secret |
+| Variable                                                   | Purpose                                     |
+| ---------------------------------------------------------- | ------------------------------------------- |
+| `APP_ADDR`                                                 | Listen address (default `:8080`)            |
+| `APP_DATA_DIR`                                             | SQLite + backups (default `/data`)          |
+| `POCKET_CADDY_SECRET_KEY`                                  | Encrypts secrets at rest (min 16 chars)     |
+| `POCKET_CADDY_DOMAIN`                                      | Public URL of Pocket-Caddy (OIDC callbacks) |
+| `CADDY_ADMIN_URL`                                          | Initial Remote Admin URL (seed only)        |
+| `CADDY_CLIENT_CERT` / `CADDY_CLIENT_KEY` / `CADDY_CA_CERT` | mTLS PEMs or paths (seed only)              |
+| `POCKET_ID_URL` / `POCKET_ID_API_KEY`                      | Initial Pocket ID (seed only)               |
+| `POCKET_CADDY_AUTH_ENABLED` / `POCKET_CADDY_AUTH_GROUP`    | Initial app auth policy (seed only)         |
+| `ACME_EMAIL`                                               | Let’s Encrypt contact (seed only)           |
+| `SETUP_ALLOWED_CIDRS`                                      | CIDRs allowed during anonymous setup        |
+| `SETUP_SECRET`                                             | Optional one-time setup secret              |
 
 Env values **seed SQLite only when a key was never saved**. UI-saved settings are not overwritten on restart.
 
@@ -96,11 +96,11 @@ If you finished setup on a LAN IP and later want HTTPS on a DNS name:
 
 ## Sites & auth modes
 
-| Mode | Behavior |
-| --- | --- |
-| `none` | Plain reverse proxy |
-| `app_oidc` | Upstream has its own OIDC; optionally bootstrap a Pocket ID client (secret shown once) |
-| `forward_auth` | caddy-security + Pocket ID; protect all / include / exclude paths (e.g. `/api/*`) |
+| Mode           | Behavior                                                                               |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `none`         | Plain reverse proxy                                                                    |
+| `app_oidc`     | Upstream has its own OIDC; optionally bootstrap a Pocket ID client (secret shown once) |
+| `forward_auth` | caddy-security + Pocket ID; protect all / include / exclude paths (e.g. `/api/*`)      |
 
 **Advanced (per site):** root redirect (`/` → path), custom upstream headers, forwarded identity preset (`X-Forwarded-User` ← Pocket ID username, `X-Forwarded-Groups` ← Pocket ID group names, plus email/name). NPM import still detects Authentik (`X-authentik-*` / outpost) and maps those hosts to forward auth with the forwarded headers.
 
@@ -123,6 +123,25 @@ npm run dev          # API :8080 + Vite :5173
 
 Use [http://localhost:5173](http://localhost:5173) for UI hot reload. In development, `:8080` redirects `/` to Vite so you don’t hit a stale `web/dist`.
 
+### Local mocks (no real Caddy / Pocket ID)
+
+Separate workspace app `@pocket-caddy/mocks` with its **own SQLite files** (not Pocket-Caddy’s DB):
+
+```bash
+npm run mocks        # Caddy https://localhost:20221 + Pocket ID http://127.0.0.1:9090
+npm run dev:mocks    # mocks + API + Vite together
+npm run mocks:reset  # delete mocks/data/*.db (re-seed on next start)
+```
+
+| Mock        | Default                                  | Persistence                                          |
+| ----------- | ---------------------------------------- | ---------------------------------------------------- |
+| Caddy Admin | `https://localhost:20221`                | `mocks/data/caddy.db` + mTLS under `mocks/data/tls/` |
+| Pocket ID   | `http://127.0.0.1:9090` (`dev-mock-key`) | `mocks/data/pocketid.db`                             |
+
+On start, `mocks/data/env.snippet` is written for `.env` / Setup. See [`mocks/README.md`](mocks/README.md).
+
+Auth login against a full OIDC IdP is not mocked — keep `POCKET_CADDY_AUTH_ENABLED=false` for UI/site flows.
+
 ```bash
 npm test
 npm run build
@@ -131,7 +150,7 @@ npm run lint:fix
 npm run format
 ```
 
-Workspaces: `server`, `web`, `packages/eslint-config` (Prettier + ESLint, including blank-line / padding rule).
+Workspaces: `server`, `web`, `mocks`, `packages/eslint-config` (Prettier + ESLint, including blank-line / padding rule).
 
 CI (`.github/workflows/docker-publish.yml`) runs tests + build, then publishes `ghcr.io/<owner>/<repo>` on pushes/tags (PRs build only).
 

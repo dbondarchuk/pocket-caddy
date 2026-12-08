@@ -1,22 +1,68 @@
-import { generateKeyPairSync, X509Certificate } from "node:crypto";
-import { createServer } from "node:https";
-import { describe, expect, it } from "vitest";
-import { generateCaddyBootstrap } from "../src/caddy/bootstrap.js";
+import {
+  startCaddyMockServer,
+  type CaddyMockServer,
+} from "@pocket-caddy/mocks";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CaddyClient } from "../src/caddy/client.js";
 
-// Lightweight sanity: bootstrap PEM parses; full mTLS mock is heavy without a real TLS stack.
-describe("caddy client credentials", () => {
-  it("client key pair matches certificate", () => {
-    const bootstrap = generateCaddyBootstrap({
-      adminIdentity: "admin.test",
-      identityMode: "internal",
+const tmpRoot = path.join(
+  os.tmpdir(),
+  `pocket-caddy-caddy-mock-${process.pid}`,
+);
+
+describe("Caddy client against mock Admin API", () => {
+  let mock: CaddyMockServer;
+  let client: CaddyClient;
+
+  beforeAll(async () => {
+    mock = await startCaddyMockServer({
+      tlsDir: path.join(tmpRoot, "tls"),
+      dbPath: path.join(tmpRoot, "caddy.db"),
+      host: "localhost",
+      port: 0,
     });
 
-    const cert = new X509Certificate(bootstrap.clientCertPem);
-    expect(cert.subject).toContain("pocket-caddy-client");
-    expect(() =>
-      generateKeyPairSync("rsa", { modulusLength: 2048 }),
-    ).not.toThrow();
+    client = new CaddyClient({
+      adminUrl: `https://localhost:${mock.port}`,
+      clientCertPem: mock.tls.clientCertPem,
+      clientKeyPem: mock.tls.clientKeyPem,
+      caCertPem: mock.tls.caCertPem,
+    });
+  });
 
-    expect(createServer).toBeTypeOf("function");
+  afterAll(async () => {
+    client?.close();
+    await mock?.close();
+  });
+
+  it("diagnoses connectivity, version, and modules", async () => {
+    const diag = await client.diagnose();
+    expect(diag.ok).toBe(true);
+    expect(diag.version).toMatch(/mock/i);
+    expect(diag.hasCaddySecurity).toBe(true);
+    expect(diag.dnsModules?.length).toBeGreaterThan(0);
+    expect(diag.configSummary?.servers).toBe(1);
+  });
+
+  it("loads and reads full config (persisted in SQLite)", async () => {
+    const next = {
+      apps: {
+        http: {
+          servers: {
+            srv0: {
+              listen: [":443"],
+              routes: [{ match: [{ host: ["app.example.test"] }] }],
+            },
+          },
+        },
+      },
+    };
+
+    await client.loadConfig(next);
+    const got = await client.getConfig();
+    expect(got).toEqual(next);
+    expect(mock.getConfig()).toEqual(next);
   });
 });
