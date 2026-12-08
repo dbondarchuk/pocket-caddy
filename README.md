@@ -85,6 +85,15 @@ Env values **seed SQLite only when a key was never saved**. UI-saved settings ar
 2. **Pocket ID** — connect an existing instance, or provision a reverse proxy for a new install. Do **not** put forward-auth in front of Pocket ID itself.
 3. **App auth** — optionally create a Pocket ID OIDC client named `Pocket-Caddy`, test login, then enable auth (fail-closed).
 
+### Switch from IP to a public domain
+
+If you finished setup on a LAN IP and later want HTTPS on a DNS name:
+
+1. Point DNS at your Caddy host.
+2. Settings → **Public domain** → enter hostname + upstream (where Caddy reaches Pocket-Caddy).
+3. **Switch to public domain** creates/updates the `pocketcaddy_proxy` Caddy site, saves `https://<hostname>` as the public URL, and **adds** the public OIDC callback (existing IP/local callbacks stay registered; launch URL moves to the public domain).
+4. Open the new URL, **Test Pocket ID login**, then re-enable auth if it was on.
+
 ## Sites & auth modes
 
 | Mode | Behavior |

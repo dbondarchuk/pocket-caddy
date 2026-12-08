@@ -1,4 +1,5 @@
 import type { FastifyRequest } from "fastify";
+import net from "node:net";
 
 function firstHeaderValue(value: string | string[] | undefined): string {
   if (!value) return "";
@@ -22,6 +23,74 @@ function normalizeBaseUrl(raw: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** True when the hostname is an IPv4/IPv6 literal (with or without brackets). */
+export function isIpLikeHostname(hostname: string): boolean {
+  const host = hostname.trim().replace(/^\[|\]$/g, "");
+  if (!host) return false;
+
+  return net.isIP(host) !== 0;
+}
+
+/**
+ * True when a saved public URL / host is IP-based or loopback — typical first
+ * setup before switching to a real DNS name.
+ */
+export function isIpOrLocalPublicUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `http://${trimmed}`;
+
+  try {
+    const url = new URL(withScheme);
+    const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (!host) return true;
+    if (host === "localhost" || host.endsWith(".localhost")) return true;
+    if (host === "0.0.0.0" || host === "::" || host === "::1") return true;
+
+    return isIpLikeHostname(host);
+  } catch {
+    return isIpLikeHostname(trimmed.split(":")[0] || trimmed);
+  }
+}
+
+/**
+ * Accept `caddy.example.com` or `https://caddy.example.com/` → hostname only.
+ * Rejects empty values and IP literals (public domain must be a DNS name).
+ */
+export function normalizePublicHostname(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) {
+    throw new Error("Public hostname is required");
+  }
+
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+
+  let hostname: string;
+  try {
+    hostname = new URL(withScheme).hostname.toLowerCase();
+  } catch {
+    throw new Error("Invalid public hostname");
+  }
+
+  if (!hostname) throw new Error("Invalid public hostname");
+  if (isIpLikeHostname(hostname)) {
+    throw new Error(
+      "Use a DNS hostname (not an IP address) when switching to a public domain",
+    );
+  }
+
+  if (hostname === "localhost" || hostname.endsWith(".localhost")) {
+    throw new Error("Use a real DNS hostname, not localhost");
+  }
+
+  return hostname;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAcmeIssuer } from "../src/caddy/acme.js";
+import { buildAcmeIssuer, mergeDns01TlsPolicy } from "../src/caddy/acme.js";
 
 describe("buildAcmeIssuer", () => {
   it("builds a plain ACME issuer with email", () => {
@@ -26,5 +26,44 @@ describe("buildAcmeIssuer", () => {
         "tls-alpn": { disabled: true },
       },
     });
+  });
+});
+
+describe("mergeDns01TlsPolicy", () => {
+  it("replaces policies for the same hostname subjects", () => {
+    const config: Record<string, unknown> = {
+      apps: {
+        tls: {
+          automation: {
+            policies: [
+              {
+                subjects: ["caddy.example.com"],
+                issuers: [{ module: "internal" }],
+              },
+              {
+                subjects: ["other.example.com"],
+                issuers: [{ module: "internal" }],
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    mergeDns01TlsPolicy(config, {
+      hostname: "caddy.example.com",
+      email: "ops@example.com",
+      dnsProvider: { name: "cloudflare", api_token: "tok" },
+    });
+
+    const policies = (
+      config.apps as {
+        tls: { automation: { policies: Array<{ subjects?: string[] }> } };
+      }
+    ).tls.automation.policies;
+
+    expect(policies).toHaveLength(2);
+    expect(policies[0]?.subjects).toEqual(["other.example.com"]);
+    expect(policies[1]?.subjects).toEqual(["caddy.example.com"]);
   });
 });

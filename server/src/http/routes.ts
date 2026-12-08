@@ -8,7 +8,11 @@ import {
   createPocketIdFromSettings,
 } from "../app/context.js";
 import { finishOidcLogin, startOidcLogin } from "../auth/oidc.js";
-import { buildAcmeIssuer } from "../caddy/acme.js";
+import {
+  ensurePocketCaddyOidcLogos,
+  resolvePocketCaddyLogos,
+} from "../branding/pocketCaddyIcon.js";
+import { mergeDns01TlsPolicy } from "../caddy/acme.js";
 import { generateCaddyBootstrap } from "../caddy/bootstrap.js";
 import {
   inspectConfiguredHosts,
@@ -25,7 +29,15 @@ import {
 } from "../caddy/config.js";
 import { backupDatabase, listBackups } from "../db/backup.js";
 import { getProvider } from "../dns/providers.js";
-import { oidcCallbackUrl, resolvePublicBaseUrl } from "./publicUrl.js";
+import {
+  isIpOrLocalPublicUrl,
+  normalizePublicHostname,
+  oidcCallbackUrl,
+  resolvePublicBaseUrl,
+} from "./publicUrl.js";
+
+/** Stable Caddy site id for the Pocket-Caddy UI reverse proxy. */
+const POCKET_CADDY_PROXY_SITE_ID = "pocketcaddy_proxy";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/health", async () => ({
@@ -49,7 +61,20 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     await app.requireSession(req, reply);
     if (reply.sent) return;
 
-    return ctx.settings.publicView();
+    const view = ctx.settings.publicView();
+    const appProxy = ctx.sites.getMeta(POCKET_CADDY_PROXY_SITE_ID);
+
+    return {
+      ...view,
+      publicUrlIsIpOrLocal: isIpOrLocalPublicUrl(view.pocketCaddyDomain),
+      appProxy: appProxy
+        ? {
+            siteId: appProxy.id,
+            hostname: appProxy.hostname,
+            upstream: appProxy.upstream,
+          }
+        : null,
+    };
   });
 
   app.patch("/api/settings", async (req, reply) => {
@@ -140,7 +165,21 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       req.sessionUser?.email ?? undefined,
     );
 
-    return { ...ctx.settings.publicView(), acmeEmailApplied };
+    const view = ctx.settings.publicView();
+    const appProxy = ctx.sites.getMeta(POCKET_CADDY_PROXY_SITE_ID);
+
+    return {
+      ...view,
+      acmeEmailApplied,
+      publicUrlIsIpOrLocal: isIpOrLocalPublicUrl(view.pocketCaddyDomain),
+      appProxy: appProxy
+        ? {
+            siteId: appProxy.id,
+            hostname: appProxy.hostname,
+            upstream: appProxy.upstream,
+          }
+        : null,
+    };
   });
 
   // --- Onboarding ---
@@ -534,50 +573,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           return reply.code(400).send({ error: "Unknown DNS provider" });
         }
 
-        const subjects = body.wildcard
-          ? [hostname, `*.${hostname.replace(/^\*\./, "")}`]
-          : [hostname];
-
-        const hostSubjects = body.wildcard
-          ? [hostname, `*.${hostname.split(".").slice(-2).join(".")}`]
-          : [hostname];
-
-        const acmeEmail = ctx.settings.getAll().acmeEmail?.trim();
-        const tlsPolicy = {
-          subjects: hostSubjects.length ? hostSubjects : subjects,
-          issuers: [
-            buildAcmeIssuer({
-              email: acmeEmail,
-              dnsProvider: provider.buildProviderConfig(
-                body.dnsValues,
-              ) as Record<string, unknown>,
-            }),
-          ],
-        };
-
-        if (!config.apps || typeof config.apps !== "object") config.apps = {};
-        const apps = config.apps as Record<string, unknown>;
-        const tls = (apps.tls ?? {}) as {
-          automation?: { policies?: Array<{ subjects?: string[] }> };
-        };
-
-        // Replace prior policies for these subjects instead of stacking duplicates.
-        const subjectSet = new Set(
-          (tlsPolicy.subjects as string[]).map((s) => s.toLowerCase()),
-        );
-
-        const existing = (tls.automation?.policies ?? []).filter((p) => {
-          const ps = (p.subjects ?? []).map((s) => s.toLowerCase());
-          return !ps.some((s) => subjectSet.has(s));
+        mergeDns01TlsPolicy(config, {
+          hostname,
+          wildcard: body.wildcard,
+          email: ctx.settings.getAll().acmeEmail,
+          dnsProvider: provider.buildProviderConfig(body.dnsValues) as Record<
+            string,
+            unknown
+          >,
         });
-
-        apps.tls = {
-          ...tls,
-          automation: {
-            ...(tls.automation ?? {}),
-            policies: [...existing, tlsPolicy],
-          },
-        };
       }
 
       await caddy.loadConfig(config);
@@ -600,6 +604,231 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       });
 
       return { ok: true, hostname, siteId };
+    } finally {
+      caddy.close();
+    }
+  });
+
+  /**
+   * Switch Pocket-Caddy from an IP / LAN URL to a public DNS hostname:
+   * create/update the Caddy reverse proxy, save public URL, and re-link OIDC.
+   */
+  app.post("/api/app/provision-public-domain", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        publicHostname: z.string().min(1),
+        /** Where Caddy reaches Pocket-Caddy (e.g. 192.168.1.10:8080). */
+        upstream: z.string().min(1),
+        dnsProviderId: z.string().optional(),
+        dnsValues: z.record(z.string()).optional(),
+        wildcard: z.boolean().optional(),
+        /**
+         * Update / create the Pocket-Caddy OIDC client for the new public URL.
+         * Defaults to true when Pocket ID is configured.
+         */
+        provisionOidc: z.boolean().optional(),
+        /** Reuse an existing Pocket ID OIDC client id when re-linking. */
+        clientId: z.string().optional(),
+      })
+      .parse(req.body);
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
+
+    let hostname: string;
+    try {
+      hostname = normalizePublicHostname(body.publicHostname);
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    const publicUrl = `https://${hostname}`;
+    const siteId = POCKET_CADDY_PROXY_SITE_ID;
+    const settings = ctx.settings.getAll();
+    const wantOidc =
+      body.provisionOidc ??
+      Boolean(
+        settings.pocketIdUrl && ctx.settings.hasSecret("pocket_id_api_key"),
+      );
+
+    try {
+      let config = await caddy.getConfig();
+      config = ensureHttpServer(config);
+      config = upsertHostRoute(config, {
+        id: siteId,
+        hostname,
+        upstream: body.upstream,
+        handlers: [
+          {
+            handler: "reverse_proxy",
+            upstreams: [{ dial: normalizeDial(body.upstream) }],
+          },
+        ],
+      });
+
+      if (body.dnsProviderId && body.dnsValues) {
+        const provider = getProvider(body.dnsProviderId);
+        if (!provider) {
+          return reply.code(400).send({ error: "Unknown DNS provider" });
+        }
+
+        mergeDns01TlsPolicy(config, {
+          hostname,
+          wildcard: body.wildcard,
+          email: settings.acmeEmail,
+          dnsProvider: provider.buildProviderConfig(body.dnsValues) as Record<
+            string,
+            unknown
+          >,
+        });
+      }
+
+      await caddy.loadConfig(config);
+      ctx.sites.rememberPlainProxy({
+        siteId,
+        hostname,
+        upstream: body.upstream,
+        name: "Pocket-Caddy",
+      });
+
+      ctx.settings.patch({ pocketCaddyDomain: publicUrl });
+
+      let oidc: {
+        clientId: string;
+        redirectUri: string;
+        reused: boolean;
+        /** All registered callbacks after update (IP + public domain kept). */
+        callbackURLs: string[];
+      } | null = null;
+
+      if (wantOidc) {
+        const pocket = createPocketIdFromSettings(ctx.settings);
+        if (!pocket) {
+          return reply.code(400).send({
+            error:
+              "Pocket ID is required to bootstrap OIDC for the public domain. Connect Pocket ID first, or set provisionOidc: false.",
+          });
+        }
+
+        const redirectUri = oidcCallbackUrl(publicUrl);
+        // Keep the previous (often IP) callback so LAN access still works.
+        const previousBase = settings.pocketCaddyDomain?.trim() || "";
+        const previousRedirect =
+          previousBase && previousBase.replace(/\/+$/, "") !== publicUrl
+            ? oidcCallbackUrl(previousBase)
+            : null;
+
+        const requestedId =
+          body.clientId?.trim() || settings.oidcClientId?.trim() || "";
+
+        let clientId = requestedId;
+        let reused = false;
+        let secret: string | undefined;
+        let callbackURLs = [redirectUri];
+
+        if (clientId) {
+          reused = true;
+          // Append public callback; existing IP/local callbacks stay registered.
+          let updated = await pocket.ensureCallbackUrl(
+            clientId,
+            redirectUri,
+            publicUrl,
+          );
+
+          if (previousRedirect && previousRedirect !== redirectUri) {
+            updated = await pocket.ensureCallbackUrl(
+              clientId,
+              previousRedirect,
+            );
+          }
+
+          callbackURLs = Array.isArray(updated.callbackURLs)
+            ? updated.callbackURLs
+            : [redirectUri];
+
+          secret = ctx.settings.getSecret("oidc_client_secret") || undefined;
+          if (!secret || clientId !== settings.oidcClientId) {
+            secret = (await pocket.createClientSecret(clientId)).secret;
+          }
+        } else {
+          const callbacks = previousRedirect
+            ? [previousRedirect, redirectUri]
+            : [redirectUri];
+
+          const logos = await resolvePocketCaddyLogos(pocket);
+
+          const created = await pocket.createOidcClient({
+            name: "Pocket-Caddy",
+            callbackURLs: callbacks,
+            launchURL: publicUrl,
+            logoUrl: logos.logoUrl,
+            darkLogoUrl: logos.darkLogoUrl,
+            skipConsent: true,
+          });
+
+          clientId = created.id;
+          callbackURLs = callbacks;
+          secret =
+            created.createdSecret?.secret ||
+            (await pocket.createClientSecret(created.id)).secret;
+        }
+
+        await ensurePocketCaddyOidcLogos(pocket, clientId);
+
+        ctx.settings.setSecret("oidc_client_secret", secret);
+        ctx.settings.patch({
+          oidcClientId: clientId,
+          pocketCaddyDomain: publicUrl,
+          // Don't clear verification while auth is enforced — that 503s the UI.
+          // When auth is off, require a fresh test login on the new hostname.
+          ...(settings.authEnabled ? {} : { authVerified: false }),
+        });
+
+        oidc = { clientId, redirectUri, reused, callbackURLs };
+      }
+
+      ctx.audit.record("app.public_domain_provisioned", {
+        hostname,
+        siteId,
+        publicUrl,
+        oidcClientId: oidc?.clientId ?? null,
+      });
+
+      const nextSteps = [
+        `Point DNS for ${hostname} at your Caddy host`,
+        `Open ${publicUrl} once TLS is ready`,
+      ];
+
+      if (oidc) {
+        nextSteps.push(
+          settings.authEnabled
+            ? "Sign in again on the new URL to confirm OIDC callbacks"
+            : "Test Pocket ID login, then enable auth if desired",
+        );
+      } else {
+        nextSteps.push("Provision OIDC from Settings when ready");
+      }
+
+      return {
+        ok: true,
+        hostname,
+        siteId,
+        publicUrl,
+        oidc,
+        nextSteps,
+      };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       caddy.close();
     }
@@ -665,10 +894,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         }
       }
     } else {
+      const logos = await resolvePocketCaddyLogos(pocket);
       const created = await pocket.createOidcClient({
         name: "Pocket-Caddy",
         callbackURLs: [redirectUri],
         launchURL,
+        logoUrl: logos.logoUrl,
+        darkLogoUrl: logos.darkLogoUrl,
         skipConsent: true,
       });
 
@@ -677,6 +909,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         created.createdSecret?.secret ||
         (await pocket.createClientSecret(created.id)).secret;
     }
+
+    // Fill in Caddy logos when the client has none (keeps custom logos intact).
+    await ensurePocketCaddyOidcLogos(pocket, clientId);
 
     if (body.groupId) {
       await pocket.updateAllowedGroups(clientId, [body.groupId]);

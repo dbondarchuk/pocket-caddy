@@ -1,5 +1,7 @@
 import { cn } from "@/lib/cn";
-import { Plus, X } from "lucide-react";
+import { useAuth } from "@/state/auth";
+import { Eye, EyeOff, Plus, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Button, Input } from "./ui";
 
 export type HeaderPair = { name: string; value: string };
@@ -13,6 +15,58 @@ type HeaderPairsEditorProps = {
   addLabel?: string;
 };
 
+type PreviewUser = {
+  sub: string;
+  email: string | null;
+  name: string | null;
+  groups: string[];
+};
+
+const AUTH_USER_PLACEHOLDER = /^\{http\.auth\.user\.([a-z0-9_|]+)\}$/i;
+
+/** Approximate what Caddy/Pocket ID would inject for the admin session. */
+export function previewHeaderValue(
+  raw: string,
+  user: PreviewUser | null | undefined,
+): { text: string; approximated: boolean } {
+  const value = raw.trim();
+  if (!value) return { text: "", approximated: false };
+
+  const m = value.match(AUTH_USER_PLACEHOLDER);
+  if (!m) return { text: value, approximated: false };
+
+  if (!user) {
+    return { text: "(sign in to preview)", approximated: true };
+  }
+
+  const key = m[1].toLowerCase();
+  const emailLocal = user.email?.split("@")[0]?.trim() || "";
+  switch (key) {
+    case "email":
+      return { text: user.email || "(empty)", approximated: false };
+    case "name":
+      return { text: user.name || "(empty)", approximated: false };
+    case "groups":
+    case "roles":
+      return {
+        text: user.groups.length ? user.groups.join(",") : "(empty)",
+        approximated: false,
+      };
+    case "sub":
+    case "id":
+      return { text: user.sub || "(empty)", approximated: false };
+    case "username":
+    case "preferred_username":
+      // Admin session stores email/name/sub, not Pocket ID preferred_username.
+      return {
+        text: emailLocal || user.name || user.sub || "(empty)",
+        approximated: true,
+      };
+    default:
+      return { text: `(unknown: ${key})`, approximated: true };
+  }
+}
+
 /** Editable list of request header name/value pairs. */
 export function HeaderPairsEditor({
   values,
@@ -22,7 +76,22 @@ export function HeaderPairsEditor({
   valuePlaceholder = "{http.auth.user.email}",
   addLabel = "Add header",
 }: HeaderPairsEditorProps) {
-  const list = values.length ? values : [{ name: "", value: "" }];
+  const { me } = useAuth();
+  const [showPreview, setShowPreview] = useState(false);
+  const list = useMemo(
+    () => (values.length ? values : [{ name: "", value: "" }]),
+    [values],
+  );
+
+  const previewRows = useMemo(
+    () =>
+      compactHeaderPairs(list).map((row) => ({
+        name: row.name,
+        template: row.value,
+        ...previewHeaderValue(row.value, me?.user ?? null),
+      })),
+    [list, me?.user],
+  );
 
   function update(i: number, patch: Partial<HeaderPair>) {
     const next = list.map((row, idx) =>
@@ -73,10 +142,59 @@ export function HeaderPairsEditor({
           </button>
         </div>
       ))}
-      <Button type="button" variant="secondary" size="sm" onClick={add}>
-        <Plus className="size-3.5" />
-        {addLabel}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="secondary" size="sm" onClick={add}>
+          <Plus className="size-3.5" />
+          {addLabel}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setShowPreview((v) => !v)}
+          aria-expanded={showPreview}
+        >
+          {showPreview ? (
+            <EyeOff className="size-3.5" />
+          ) : (
+            <Eye className="size-3.5" />
+          )}
+          {showPreview ? "Hide preview" : "Preview as me"}
+        </Button>
+      </div>
+      {showPreview ? (
+        <div className="rounded-xl border border-dashed border-border/80 bg-muted/15 px-3 py-2.5">
+          <p className="mb-2 text-xs text-muted-foreground">
+            Approximate values for your admin session. Upstream apps see Pocket
+            ID claims at request time (username may differ).
+          </p>
+          {previewRows.length ? (
+            <ul className="space-y-1.5 font-mono text-[12px]">
+              {previewRows.map((row) => (
+                <li
+                  key={`${row.name}:${row.template}`}
+                  className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+                >
+                  <span className="font-medium text-foreground">
+                    {row.name}
+                  </span>
+                  <span className="text-muted-foreground">→</span>
+                  <span className="break-all text-foreground">{row.text}</span>
+                  {row.approximated ? (
+                    <span className="text-[10px] tracking-wide text-muted-foreground uppercase">
+                      approx
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              No headers to preview.
+            </p>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

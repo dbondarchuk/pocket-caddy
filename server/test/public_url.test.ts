@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  isIpLikeHostname,
+  isIpOrLocalPublicUrl,
+  normalizePublicHostname,
   oidcCallbackUrl,
   resolvePublicBaseUrl,
 } from "../src/http/publicUrl.js";
@@ -51,5 +54,33 @@ describe("resolvePublicBaseUrl", () => {
     expect(oidcCallbackUrl("https://caddy.example.com")).toBe(
       "https://caddy.example.com/api/auth/callback",
     );
+  });
+});
+
+describe("public hostname helpers", () => {
+  it("detects IP-like hostnames", () => {
+    expect(isIpLikeHostname("192.168.1.10")).toBe(true);
+    expect(isIpLikeHostname("::1")).toBe(true);
+    expect(isIpLikeHostname("[::1]")).toBe(true);
+    expect(isIpLikeHostname("caddy.example.com")).toBe(false);
+  });
+
+  it("flags IP / localhost public URLs", () => {
+    expect(isIpOrLocalPublicUrl("")).toBe(true);
+    expect(isIpOrLocalPublicUrl("http://192.168.1.10:8080")).toBe(true);
+    expect(isIpOrLocalPublicUrl("http://localhost:8080")).toBe(true);
+    expect(isIpOrLocalPublicUrl("https://caddy.example.com")).toBe(false);
+  });
+
+  it("normalizes public hostnames and rejects IPs", () => {
+    expect(normalizePublicHostname("https://Caddy.Example.com/")).toBe(
+      "caddy.example.com",
+    );
+
+    expect(normalizePublicHostname("caddy.example.com")).toBe(
+      "caddy.example.com",
+    );
+
+    expect(() => normalizePublicHostname("192.168.1.10")).toThrow(/DNS/);
   });
 });

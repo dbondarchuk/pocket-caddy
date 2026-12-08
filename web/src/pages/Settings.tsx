@@ -29,6 +29,8 @@ type Settings = {
   oidcClientId?: string;
   secrets: Record<string, boolean>;
   acmeEmailApplied?: boolean;
+  publicUrlIsIpOrLocal?: boolean;
+  appProxy?: { siteId: string; hostname: string; upstream: string } | null;
 };
 
 type PocketGroup = { id: string; name: string; friendlyName?: string };
@@ -46,12 +48,17 @@ export function SettingsPage() {
   const [groups, setGroups] = useState<PocketGroup[]>([]);
   const [selectedGroup, setSelectedGroup] = useState("");
   const [oidcClientId, setOidcClientId] = useState("");
+  const [publicHostname, setPublicHostname] = useState("");
+  const [appUpstream, setAppUpstream] = useState("host.docker.internal:8080");
+  const [domainNextSteps, setDomainNextSteps] = useState<string[]>([]);
 
   async function load() {
     const next = await api<Settings>("/api/settings");
     setSettings(next);
     setBackups(await api("/api/backups"));
     if (next.oidcClientId) setOidcClientId(next.oidcClientId);
+    if (next.appProxy?.hostname) setPublicHostname(next.appProxy.hostname);
+    if (next.appProxy?.upstream) setAppUpstream(next.appProxy.upstream);
   }
 
   useEffect(() => {
@@ -243,18 +250,18 @@ export function SettingsPage() {
                 setMessage(null);
                 try {
                   const path = next ? "/api/auth/enable" : "/api/auth/disable";
-                  const updated = await api<Settings>(path, {
+                  await api(path, {
                     method: "POST",
                     json: {},
                   });
 
-                  setSettings(updated);
                   setMessage(
                     next
                       ? "Authentication enabled — sign-in is now required."
                       : "Authentication disabled — UI is open again.",
                   );
 
+                  await load();
                   await refresh();
                 } catch (e) {
                   setError(e instanceof Error ? e.message : String(e));
@@ -268,9 +275,153 @@ export function SettingsPage() {
       </Card>
 
       <Card>
+        <CardHeader
+          title="Public domain"
+          description="Expose Pocket-Caddy on a DNS hostname via Caddy. Adds the public OIDC callback alongside any existing IP one."
+          action={
+            settings.appProxy ? (
+              <Badge tone="success">proxy ready</Badge>
+            ) : settings.publicUrlIsIpOrLocal ? (
+              <Badge tone="warning">IP / local</Badge>
+            ) : null
+          }
+        />
+        <CardBody>
+          {settings.publicUrlIsIpOrLocal ? (
+            <Alert>
+              You are on an IP or local URL (
+              {settings.pocketCaddyDomain || "unset"}). Switch to a public
+              domain to get HTTPS and correct Pocket ID redirect URIs.
+            </Alert>
+          ) : settings.appProxy ? (
+            <Alert tone="success">
+              Caddy proxy site{" "}
+              <code className="rounded bg-muted px-1 py-0.5 text-xs">
+                {settings.appProxy.siteId}
+              </code>{" "}
+              serves <strong>{settings.appProxy.hostname}</strong> →{" "}
+              {settings.appProxy.upstream}. Re-run below to change hostname or
+              upstream.
+            </Alert>
+          ) : (
+            <Alert>
+              Creates a Caddy reverse proxy for Pocket-Caddy, saves{" "}
+              <code className="rounded bg-muted px-1 py-0.5 text-xs">
+                https://&lt;hostname&gt;
+              </code>{" "}
+              as the public URL, and adds that OIDC callback without removing
+              your existing IP/local one.
+            </Alert>
+          )}
+
+          <Field
+            label="Public hostname"
+            hint="DNS name pointing at your Caddy host (not an IP)."
+          >
+            <Input
+              value={publicHostname}
+              onChange={(e) => setPublicHostname(e.target.value)}
+              placeholder="caddy.example.com"
+            />
+          </Field>
+          <Field
+            label="Upstream (internal)"
+            hint="Where Caddy reaches Pocket-Caddy — LAN IP:port or Docker DNS name."
+          >
+            <Input
+              value={appUpstream}
+              onChange={(e) => setAppUpstream(e.target.value)}
+              placeholder="192.168.1.10:8080"
+            />
+          </Field>
+
+          {domainNextSteps.length ? (
+            <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              {domainNextSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ul>
+          ) : null}
+
+          <div className="mb-1 flex flex-wrap gap-2">
+            <Button
+              loading={busy}
+              disabled={!publicHostname.trim() || !appUpstream.trim()}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                setMessage(null);
+                setDomainNextSteps([]);
+                try {
+                  const result = await api<{
+                    publicUrl: string;
+                    hostname: string;
+                    siteId: string;
+                    oidc: {
+                      clientId: string;
+                      redirectUri: string;
+                      reused: boolean;
+                      callbackURLs?: string[];
+                    } | null;
+                    nextSteps?: string[];
+                  }>("/api/app/provision-public-domain", {
+                    method: "POST",
+                    json: {
+                      publicHostname,
+                      upstream: appUpstream,
+                      clientId: oidcClientId || undefined,
+                    },
+                  });
+
+                  if (result.oidc?.clientId) {
+                    setOidcClientId(result.oidc.clientId);
+                  }
+
+                  setDomainNextSteps(result.nextSteps ?? []);
+                  const callbacks = result.oidc?.callbackURLs?.length
+                    ? result.oidc.callbackURLs.join(", ")
+                    : result.oidc?.redirectUri;
+
+                  setMessage(
+                    result.oidc
+                      ? `Public domain set to ${result.publicUrl}. OIDC ${result.oidc.reused ? "updated" : "created"} — callbacks kept: ${callbacks}`
+                      : `Public domain set to ${result.publicUrl}. Proxy site ${result.siteId} applied.`,
+                  );
+
+                  await load();
+                  await refresh();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : String(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {settings.appProxy
+                ? "Update public domain"
+                : "Switch to public domain"}
+            </Button>
+            {settings.pocketCaddyDomain && !settings.publicUrlIsIpOrLocal ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  window.location.href = settings.pocketCaddyDomain;
+                }}
+              >
+                Open public URL
+              </Button>
+            ) : null}
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
         <CardHeader title="Application" />
         <CardBody>
-          <Field label="Public domain">
+          <Field
+            label="Public domain"
+            hint="Saved OIDC / callback base URL. Prefer “Switch to public domain” above so Caddy and Pocket ID stay in sync."
+          >
             <Input
               value={settings.pocketCaddyDomain}
               onChange={(e) =>

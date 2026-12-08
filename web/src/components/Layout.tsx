@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
+import { BrandMark } from "./BrandMark";
 import { UnappliedBar } from "./UnappliedBar";
 import { Button } from "./ui";
 
@@ -39,9 +40,7 @@ export function Layout() {
       >
         <div className="animate-slide shrink-0 px-5 py-6">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-              <span className="text-sm font-bold">PC</span>
-            </div>
+            <BrandMark />
             <div>
               <div className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
                 Homelab
@@ -131,9 +130,7 @@ export function Layout() {
       <div className="flex min-h-svh min-w-0 flex-col md:h-svh md:min-h-0 md:overflow-y-auto">
         <header className="flex items-center justify-between border-b border-border/70 bg-background/60 px-4 py-3 backdrop-blur-xl md:hidden">
           <div className="flex items-center gap-2 font-semibold">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs text-primary-foreground">
-              PC
-            </div>
+            <BrandMark size="sm" className="rounded-lg" />
             Pocket-Caddy
           </div>
           <div className="flex items-center gap-1.5">

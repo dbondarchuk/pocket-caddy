@@ -1,6 +1,7 @@
 import { getStoredTheme, toggleTheme, type ThemeMode } from "@/lib/theme";
 import { Moon, Sun } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { BrandMark } from "./BrandMark";
 import { Button } from "./ui";
 
 export function SetupShell({ children }: { children: ReactNode }) {
@@ -15,9 +16,7 @@ export function SetupShell({ children }: { children: ReactNode }) {
 
       <header className="relative z-10 flex items-center justify-between px-5 py-4 md:px-8">
         <div className="animate-slide flex items-center gap-3">
-          <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <span className="text-sm font-bold">PC</span>
-          </div>
+          <BrandMark size="sm" className="size-9 rounded-xl" />
           <div>
             <div className="text-sm font-semibold tracking-tight">
               Pocket-Caddy
