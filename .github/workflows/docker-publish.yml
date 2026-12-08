@@ -116,3 +116,32 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.id }}
           cache-to: type=gha,mode=max,scope=${{ matrix.id }}
           platforms: linux/amd64
+
+  # Redeploy docs on Portainer after Test + both image publishes succeed.
+  # Secrets: DOCS_PORTAINER_URL, DOCS_PORTAINER_TOKEN
+  # Optional secrets/vars: DOCS_PORTAINER_ENDPOINT, DOCS_PORTAINER_STACK_NAME (default pocket-caddy-docs)
+  deploy-docs:
+    name: Deploy docs (Portainer)
+    needs: [test, docker]
+    if: >
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy docs stack
+        uses: cssnr/portainer-stack-deploy-action@v1
+        with:
+          name: ${{ vars.DOCS_PORTAINER_STACK_NAME || 'pocket-caddy-docs' }}
+          url: ${{ secrets.DOCS_PORTNAINER_URL }}
+          token: ${{ secrets.DOCS_PORTAINER_TOKEN }}
+          endpoint: ${{ vars.DOCS_PORTAINER_ENDPOINT }}
+          file: docs/docker-compose.yml
+          type: file
+          # Compose stack (not Swarm). Set repo var DOCS_PORTAINER_STANDALONE=false for Swarm.
+          standalone: ${{ vars.DOCS_PORTAINER_STANDALONE != 'false' }}
+          pull: true
+          env_data: |
+            DOCS_TAG: latest
