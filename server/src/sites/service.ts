@@ -18,9 +18,12 @@ import type { PocketIdClient } from "../pocketid/client.js";
 import {
   buildForwardAuthHandlers,
   buildPlainProxyHandlers,
+  buildRedirectHandlers,
   FORWARD_AUTH_CLAIM_HEADERS,
   forwardAuthCallbackUrl,
   normalizeCustomHeaders,
+  normalizeRedirectStatusCode,
+  normalizeRedirectUrl,
   normalizeRootRedirect,
   withRootRedirect,
   type CustomHeader,
@@ -28,6 +31,7 @@ import {
 } from "../security/caddySecurity.js";
 
 export type AuthMode = "none" | "app_oidc" | "forward_auth";
+export type SiteKind = "proxy" | "redirect";
 
 export type SiteProxyOptions = {
   sslEnabled?: boolean;
@@ -44,8 +48,15 @@ export type CreateSiteInput = {
   /** Icon / logo URLs (selfh.st or custom); synced to Pocket ID OIDC client */
   iconUrl?: string;
   darkIconUrl?: string;
-  upstream: string;
-  authMode: AuthMode;
+  /** proxy (default) or host-level redirect */
+  kind?: SiteKind;
+  /** Required for proxy sites */
+  upstream?: string;
+  /** Required for redirect sites */
+  redirectUrl?: string;
+  redirectPreservePath?: boolean;
+  redirectStatusCode?: number;
+  authMode?: AuthMode;
   protectMode?: ProtectMode;
   pathPatterns?: string[];
   allowedGroupIds?: string[];
@@ -68,7 +79,11 @@ export type UpdateSiteInput = {
   name?: string;
   iconUrl?: string;
   darkIconUrl?: string;
+  kind?: SiteKind;
   upstream?: string;
+  redirectUrl?: string;
+  redirectPreservePath?: boolean;
+  redirectStatusCode?: number;
   authMode?: AuthMode;
   protectMode?: ProtectMode;
   pathPatterns?: string[];
@@ -88,7 +103,11 @@ export type SiteMetaView = {
   name: string;
   iconUrl: string;
   darkIconUrl: string;
+  kind: SiteKind;
   upstream: string;
+  redirectUrl: string;
+  redirectPreservePath: boolean;
+  redirectStatusCode: number;
   authMode: AuthMode;
   protectMode: ProtectMode;
   pathPatterns: string[];
@@ -160,13 +179,18 @@ export class SitesService {
 
   private mapMeta(r: typeof sitesMeta.$inferSelect): SiteMetaView {
     const authMode = r.authMode as AuthMode;
+    const kind = (r.kind === "redirect" ? "redirect" : "proxy") as SiteKind;
     return {
       id: r.id,
       hostname: r.hostname,
       name: r.name || "",
       iconUrl: r.iconUrl || "",
       darkIconUrl: r.darkIconUrl || "",
+      kind,
       upstream: r.upstream || "",
+      redirectUrl: r.redirectUrl || "",
+      redirectPreservePath: bool(r.redirectPreservePath, true),
+      redirectStatusCode: Number(r.redirectStatusCode) || 302,
       authMode,
       protectMode: (r.protectMode ?? "all") as ProtectMode,
       pathPatterns: JSON.parse(r.pathPatternsJson || "[]") as string[],
@@ -237,31 +261,63 @@ export class SitesService {
   }) {
     const siteId = `site_${randomBytes(6).toString("hex")}`;
     const input = opts.input;
+    const kind: SiteKind = input.kind === "redirect" ? "redirect" : "proxy";
     const siteName = (input.name ?? "").trim();
     const iconUrl = (input.iconUrl ?? "").trim();
     const darkIconUrl = (input.darkIconUrl ?? "").trim();
     const flags = normalizeFlags(input);
-    const rootRedirect = normalizeRootRedirect(input.rootRedirect);
-    const customHeaders = normalizeCustomHeaders(input.customHeaders);
+    const rootRedirect =
+      kind === "redirect" ? "" : normalizeRootRedirect(input.rootRedirect);
+
+    const customHeaders =
+      kind === "redirect" ? [] : normalizeCustomHeaders(input.customHeaders);
+
+    const authMode: AuthMode =
+      kind === "redirect" ? "none" : (input.authMode ?? "none");
+
+    const upstream = kind === "redirect" ? "" : (input.upstream ?? "").trim();
+
+    if (kind === "proxy" && !upstream) {
+      throw new Error("Upstream is required for proxy sites");
+    }
+
+    const redirectUrl =
+      kind === "redirect" ? normalizeRedirectUrl(input.redirectUrl) : "";
+
+    const redirectPreservePath = input.redirectPreservePath !== false;
+    const redirectStatusCode =
+      kind === "redirect"
+        ? normalizeRedirectStatusCode(input.redirectStatusCode ?? 302)
+        : 302;
+
     let pocketIdClientId: string | null = null;
     let createdOidcSecret: string | null = null;
-    let handlers = withRootRedirect(
-      buildPlainProxyHandlers({
-        upstream: input.upstream,
-        ...flags,
-        customHeaders,
-      }),
-      rootRedirect,
-    );
+    let handlers: unknown[] =
+      kind === "redirect"
+        ? buildRedirectHandlers({
+            redirectUrl,
+            preservePath: redirectPreservePath,
+            statusCode: redirectStatusCode,
+            enabled: flags.enabled,
+            hsts: flags.hsts,
+          })
+        : withRootRedirect(
+            buildPlainProxyHandlers({
+              upstream,
+              ...flags,
+              customHeaders,
+            }),
+            rootRedirect,
+          );
 
     const oidcName = siteOidcClientName({
       name: siteName,
       oidcClientName: input.oidcClientName,
       hostname: input.hostname,
-      authMode: input.authMode,
+      authMode,
     });
 
-    if (input.authMode === "app_oidc" && input.bootstrapOidc) {
+    if (kind === "proxy" && authMode === "app_oidc" && input.bootstrapOidc) {
       if (!opts.pocketId) {
         throw new Error("Pocket ID is required to bootstrap an OIDC client");
       }
@@ -295,7 +351,7 @@ export class SitesService {
       }
     }
 
-    if (input.authMode === "forward_auth") {
+    if (kind === "proxy" && authMode === "forward_auth") {
       if (!opts.pocketId || !opts.pocketIdIssuer) {
         throw new Error("Pocket ID is required for forward auth");
       }
@@ -332,7 +388,7 @@ export class SitesService {
         const built = buildForwardAuthHandlers({
           siteId,
           hostname: input.hostname,
-          upstream: input.upstream,
+          upstream,
           pocketIdIssuer: opts.pocketIdIssuer,
           clientId: resolved.clientId,
           clientSecret,
@@ -349,7 +405,7 @@ export class SitesService {
         let after = upsertHostRoute(before, {
           id: siteId,
           hostname: input.hostname,
-          upstream: input.upstream,
+          upstream,
           handlers,
           sslEnabled: flags.sslEnabled,
           forceSsl: flags.forceSsl,
@@ -365,8 +421,12 @@ export class SitesService {
           name: siteName,
           iconUrl,
           darkIconUrl,
-          upstream: input.upstream,
-          authMode: input.authMode,
+          kind,
+          upstream,
+          redirectUrl,
+          redirectPreservePath,
+          redirectStatusCode,
+          authMode,
           protectMode: input.protectMode ?? "all",
           pathPatterns: input.pathPatterns ?? [],
           pocketIdClientId,
@@ -379,7 +439,7 @@ export class SitesService {
 
         this.audit.record(
           "site.create",
-          { hostname: input.hostname, authMode: input.authMode, siteId },
+          { hostname: input.hostname, authMode, kind, siteId },
           opts.actor,
         );
 
@@ -397,7 +457,7 @@ export class SitesService {
     let after = upsertHostRoute(before, {
       id: siteId,
       hostname: input.hostname,
-      upstream: input.upstream,
+      upstream: kind === "redirect" ? "127.0.0.1:9" : upstream,
       handlers,
       sslEnabled: flags.sslEnabled,
       forceSsl: flags.forceSsl,
@@ -412,12 +472,16 @@ export class SitesService {
       name: siteName,
       iconUrl,
       darkIconUrl,
-      upstream: input.upstream,
-      authMode: input.authMode,
-      protectMode: input.protectMode ?? "all",
-      pathPatterns: input.pathPatterns ?? [],
+      kind,
+      upstream,
+      redirectUrl,
+      redirectPreservePath,
+      redirectStatusCode,
+      authMode,
+      protectMode: kind === "redirect" ? "all" : (input.protectMode ?? "all"),
+      pathPatterns: kind === "redirect" ? [] : (input.pathPatterns ?? []),
       pocketIdClientId,
-      allowedGroups: input.allowedGroupIds ?? [],
+      allowedGroups: kind === "redirect" ? [] : (input.allowedGroupIds ?? []),
       caddyRouteId: siteId,
       rootRedirect,
       customHeaders,
@@ -426,7 +490,7 @@ export class SitesService {
 
     this.audit.record(
       "site.create",
-      { hostname: input.hostname, authMode: input.authMode, siteId },
+      { hostname: input.hostname, authMode, kind, siteId },
       opts.actor,
     );
 
@@ -505,13 +569,37 @@ export class SitesService {
 
     for (const input of opts.inputs) {
       const hostname = input.hostname.trim().toLowerCase();
-      if (!hostname || !input.upstream.trim()) {
+      const kind: SiteKind = input.kind === "redirect" ? "redirect" : "proxy";
+      if (!hostname) {
+        skipped.push({
+          hostname: input.hostname || "(empty)",
+          reason: "Missing hostname",
+        });
+
+        continue;
+      }
+
+      if (kind === "proxy" && !(input.upstream ?? "").trim()) {
         skipped.push({
           hostname: input.hostname || "(empty)",
           reason: "Missing hostname or upstream",
         });
 
         continue;
+      }
+
+      if (kind === "redirect") {
+        try {
+          normalizeRedirectUrl(input.redirectUrl);
+          normalizeRedirectStatusCode(input.redirectStatusCode ?? 302);
+        } catch (err) {
+          skipped.push({
+            hostname,
+            reason: err instanceof Error ? err.message : String(err),
+          });
+
+          continue;
+        }
       }
 
       if (opts.skipExisting !== false && existing.has(hostname)) {
@@ -526,7 +614,8 @@ export class SitesService {
 
       const siteId = `site_${randomBytes(6).toString("hex")}`;
       const flags = normalizeFlags(input);
-      const wantsForward = mapAuth && Boolean(input.authentikForwardAuth);
+      const wantsForward =
+        kind === "proxy" && mapAuth && Boolean(input.authentikForwardAuth);
 
       let authMode: AuthMode = wantsForward ? "forward_auth" : "none";
       let pocketIdClientId: string | null = null;
@@ -587,7 +676,13 @@ export class SitesService {
 
       toCreate.push({
         siteId,
-        input: { ...input, hostname, authMode },
+        input: {
+          ...input,
+          hostname,
+          kind,
+          authMode,
+          upstream: kind === "redirect" ? "" : input.upstream,
+        },
         flags,
         authMode,
         pocketIdClientId,
@@ -613,52 +708,77 @@ export class SitesService {
     let after = before as Record<string, unknown>;
 
     for (const item of toCreate) {
-      const rootRedirect = normalizeRootRedirect(item.input.rootRedirect);
+      const kind: SiteKind =
+        item.input.kind === "redirect" ? "redirect" : "proxy";
+
+      const rootRedirect =
+        kind === "redirect"
+          ? ""
+          : normalizeRootRedirect(item.input.rootRedirect);
+
       // Authentik-imported forward_auth sites get X-Forwarded-* identity headers
       // (NPM may only have had X-authentik-* detection, not parsed header lines).
-      const rawHeaders = item.input.customHeaders?.length
-        ? item.input.customHeaders
-        : item.authMode === "forward_auth"
-          ? FORWARD_AUTH_CLAIM_HEADERS
-          : [];
+      const rawHeaders =
+        kind === "redirect"
+          ? []
+          : item.input.customHeaders?.length
+            ? item.input.customHeaders
+            : item.authMode === "forward_auth"
+              ? FORWARD_AUTH_CLAIM_HEADERS
+              : [];
 
       const customHeaders = normalizeCustomHeaders(rawHeaders);
-      let handlers = buildPlainProxyHandlers({
-        upstream: item.input.upstream,
-        ...item.flags,
-        customHeaders,
-      });
+      let handlers: unknown[];
 
-      if (
-        item.flags.enabled &&
-        item.authMode === "forward_auth" &&
-        item.pocketIdClientId &&
-        item.clientSecret &&
-        opts.pocketIdIssuer
-      ) {
-        const built = buildForwardAuthHandlers({
-          siteId: item.siteId,
-          hostname: item.input.hostname,
-          upstream: item.input.upstream,
-          pocketIdIssuer: opts.pocketIdIssuer,
-          clientId: item.pocketIdClientId,
-          clientSecret: item.clientSecret,
-          protectMode: "all",
-          pathPatterns: [],
+      if (kind === "redirect") {
+        handlers = buildRedirectHandlers({
+          redirectUrl: normalizeRedirectUrl(item.input.redirectUrl),
+          preservePath: item.input.redirectPreservePath !== false,
+          statusCode: normalizeRedirectStatusCode(
+            item.input.redirectStatusCode ?? 302,
+          ),
+          enabled: item.flags.enabled,
+          hsts: item.flags.hsts,
+        });
+      } else {
+        handlers = buildPlainProxyHandlers({
+          upstream: item.input.upstream ?? "",
+          ...item.flags,
           customHeaders,
-          rootRedirect,
         });
 
-        handlers = built.routeHandlers;
-        after = mergeSecurityGlobal(after, built.globalSecurity);
-      }
+        if (
+          item.flags.enabled &&
+          item.authMode === "forward_auth" &&
+          item.pocketIdClientId &&
+          item.clientSecret &&
+          opts.pocketIdIssuer
+        ) {
+          const built = buildForwardAuthHandlers({
+            siteId: item.siteId,
+            hostname: item.input.hostname,
+            upstream: item.input.upstream ?? "",
+            pocketIdIssuer: opts.pocketIdIssuer,
+            clientId: item.pocketIdClientId,
+            clientSecret: item.clientSecret,
+            protectMode: "all",
+            pathPatterns: [],
+            customHeaders,
+            rootRedirect,
+          });
 
-      handlers = withRootRedirect(handlers, rootRedirect);
+          handlers = built.routeHandlers;
+          after = mergeSecurityGlobal(after, built.globalSecurity);
+        }
+
+        handlers = withRootRedirect(handlers, rootRedirect);
+      }
 
       after = upsertHostRoute(after, {
         id: item.siteId,
         hostname: item.input.hostname,
-        upstream: item.input.upstream,
+        upstream:
+          kind === "redirect" ? "127.0.0.1:9" : (item.input.upstream ?? ""),
         handlers,
         sslEnabled: item.flags.sslEnabled,
         forceSsl: item.flags.forceSsl,
@@ -677,20 +797,36 @@ export class SitesService {
         item.authMode === "forward_auth" && !item.pocketIdClientId;
 
       if (needsOidc) needsOidcProvisioning += 1;
+      const kind: SiteKind =
+        item.input.kind === "redirect" ? "redirect" : "proxy";
+
       this.saveMeta({
         id: item.siteId,
         hostname: item.input.hostname,
         name: (item.input.name ?? "").trim(),
         iconUrl: (item.input.iconUrl ?? "").trim(),
         darkIconUrl: (item.input.darkIconUrl ?? "").trim(),
-        upstream: item.input.upstream,
+        kind,
+        upstream: kind === "redirect" ? "" : (item.input.upstream ?? ""),
+        redirectUrl:
+          kind === "redirect"
+            ? normalizeRedirectUrl(item.input.redirectUrl)
+            : "",
+        redirectPreservePath: item.input.redirectPreservePath !== false,
+        redirectStatusCode:
+          kind === "redirect"
+            ? normalizeRedirectStatusCode(item.input.redirectStatusCode ?? 302)
+            : 302,
         authMode: item.authMode,
         protectMode: "all",
         pathPatterns: [],
         pocketIdClientId: item.pocketIdClientId,
         allowedGroups: [],
         caddyRouteId: item.siteId,
-        rootRedirect: normalizeRootRedirect(item.input.rootRedirect),
+        rootRedirect:
+          kind === "redirect"
+            ? ""
+            : normalizeRootRedirect(item.input.rootRedirect),
         customHeaders: normalizeCustomHeaders(item.input.customHeaders),
         ...item.flags,
       });
@@ -698,7 +834,7 @@ export class SitesService {
       imported.push({
         siteId: item.siteId,
         hostname: item.input.hostname,
-        upstream: item.input.upstream,
+        upstream: kind === "redirect" ? "" : (item.input.upstream ?? ""),
         authMode: item.authMode,
         needsOidcProvisioning: needsOidc,
         oidcMatched: item.oidcMatched,
@@ -759,22 +895,69 @@ export class SitesService {
       hsts: opts.input.hsts ?? existing.hsts,
     });
 
-    const authMode = opts.input.authMode ?? existing.authMode;
-    const protectMode = opts.input.protectMode ?? existing.protectMode;
-    const pathPatterns = opts.input.pathPatterns ?? existing.pathPatterns;
-    const allowedGroups = opts.input.allowedGroupIds ?? existing.allowedGroups;
+    const kind: SiteKind =
+      opts.input.kind === "redirect" || opts.input.kind === "proxy"
+        ? opts.input.kind
+        : existing.kind;
+
+    const authMode: AuthMode =
+      kind === "redirect" ? "none" : (opts.input.authMode ?? existing.authMode);
+
+    const protectMode =
+      kind === "redirect"
+        ? "all"
+        : (opts.input.protectMode ?? existing.protectMode);
+
+    const pathPatterns =
+      kind === "redirect"
+        ? []
+        : (opts.input.pathPatterns ?? existing.pathPatterns);
+
+    const allowedGroups =
+      kind === "redirect"
+        ? []
+        : (opts.input.allowedGroupIds ?? existing.allowedGroups);
 
     const rootRedirect =
-      opts.input.rootRedirect !== undefined
-        ? normalizeRootRedirect(opts.input.rootRedirect)
-        : normalizeRootRedirect(existing.rootRedirect);
+      kind === "redirect"
+        ? ""
+        : opts.input.rootRedirect !== undefined
+          ? normalizeRootRedirect(opts.input.rootRedirect)
+          : normalizeRootRedirect(existing.rootRedirect);
 
     const customHeaders =
-      opts.input.customHeaders !== undefined
-        ? normalizeCustomHeaders(opts.input.customHeaders)
-        : normalizeCustomHeaders(existing.customHeaders);
+      kind === "redirect"
+        ? []
+        : opts.input.customHeaders !== undefined
+          ? normalizeCustomHeaders(opts.input.customHeaders)
+          : normalizeCustomHeaders(existing.customHeaders);
 
-    let pocketIdClientId = existing.pocketIdClientId;
+    const redirectUrl =
+      kind === "redirect"
+        ? normalizeRedirectUrl(
+            opts.input.redirectUrl !== undefined
+              ? opts.input.redirectUrl
+              : existing.redirectUrl,
+          )
+        : "";
+
+    const redirectPreservePath =
+      opts.input.redirectPreservePath !== undefined
+        ? Boolean(opts.input.redirectPreservePath)
+        : existing.redirectPreservePath !== false;
+
+    const redirectStatusCode =
+      kind === "redirect"
+        ? normalizeRedirectStatusCode(
+            opts.input.redirectStatusCode !== undefined
+              ? opts.input.redirectStatusCode
+              : existing.redirectStatusCode,
+          )
+        : 302;
+
+    let pocketIdClientId =
+      kind === "redirect" ? null : existing.pocketIdClientId;
+
     let createdOidcSecret: string | null = null;
     const oidcName = siteOidcClientName({
       name: siteName,
@@ -784,8 +967,12 @@ export class SitesService {
     });
 
     const before = await opts.caddy.getConfig();
-    let upstream = opts.input.upstream?.trim() || existing.upstream;
-    if (!upstream) {
+    let upstream =
+      kind === "redirect"
+        ? ""
+        : opts.input.upstream?.trim() || existing.upstream;
+
+    if (kind === "proxy" && !upstream) {
       upstream =
         findUpstreamDial(
           before,
@@ -795,23 +982,35 @@ export class SitesService {
     }
 
     // Disabling does not need a dial; enabling/rebuilding a live proxy does.
-    if (!upstream && flags.enabled) {
+    if (kind === "proxy" && !upstream && flags.enabled) {
       throw new Error(
         "Upstream is required — open Manage and set the upstream, then try again.",
       );
     }
 
-    const dial = upstream || "127.0.0.1:9";
+    const dial =
+      kind === "redirect" ? "127.0.0.1:9" : upstream || "127.0.0.1:9";
 
-    let handlers: unknown[] = buildPlainProxyHandlers({
-      upstream: dial,
-      ...flags,
-      customHeaders,
-    });
-
+    let handlers: unknown[];
     let securityGlobal: Record<string, unknown> | null = null;
 
-    if (flags.enabled && authMode === "forward_auth") {
+    if (kind === "redirect") {
+      handlers = buildRedirectHandlers({
+        redirectUrl,
+        preservePath: redirectPreservePath,
+        statusCode: redirectStatusCode,
+        enabled: flags.enabled,
+        hsts: flags.hsts,
+      });
+    } else {
+      handlers = buildPlainProxyHandlers({
+        upstream: dial,
+        ...flags,
+        customHeaders,
+      });
+    }
+
+    if (kind === "proxy" && flags.enabled && authMode === "forward_auth") {
       if (!opts.pocketId || !opts.pocketIdIssuer) {
         throw new Error("Pocket ID is required for forward auth");
       }
@@ -989,7 +1188,11 @@ export class SitesService {
       name: siteName,
       iconUrl,
       darkIconUrl,
-      upstream: upstream || existing.upstream,
+      kind,
+      upstream: kind === "redirect" ? "" : upstream || existing.upstream,
+      redirectUrl,
+      redirectPreservePath,
+      redirectStatusCode,
       authMode,
       protectMode,
       pathPatterns,
@@ -1006,7 +1209,7 @@ export class SitesService {
     await opts.caddy.loadConfig(after);
     this.audit.record(
       "site.update",
-      { siteId: existing.id, hostname, authMode },
+      { siteId: existing.id, hostname, authMode, kind },
       opts.actor,
     );
 
@@ -1189,7 +1392,11 @@ export class SitesService {
     name?: string;
     iconUrl?: string;
     darkIconUrl?: string;
+    kind?: SiteKind;
     upstream: string;
+    redirectUrl?: string;
+    redirectPreservePath?: boolean;
+    redirectStatusCode?: number;
     authMode: AuthMode;
     protectMode: ProtectMode;
     pathPatterns: string[];
@@ -1207,6 +1414,18 @@ export class SitesService {
     const name = (meta.name ?? "").trim();
     const iconUrl = (meta.iconUrl ?? "").trim();
     const darkIconUrl = (meta.darkIconUrl ?? "").trim();
+    const kind: SiteKind = meta.kind === "redirect" ? "redirect" : "proxy";
+    const redirectUrl =
+      kind === "redirect"
+        ? normalizeRedirectUrl(meta.redirectUrl)
+        : (meta.redirectUrl ?? "").trim();
+
+    const redirectPreservePath = meta.redirectPreservePath !== false;
+    const redirectStatusCode =
+      kind === "redirect"
+        ? normalizeRedirectStatusCode(meta.redirectStatusCode ?? 302)
+        : Number(meta.redirectStatusCode) || 302;
+
     const rootRedirect = normalizeRootRedirect(meta.rootRedirect);
     const customHeaders = normalizeCustomHeaders(meta.customHeaders);
     this.db
@@ -1217,7 +1436,11 @@ export class SitesService {
         name,
         iconUrl,
         darkIconUrl,
+        kind,
         upstream: meta.upstream,
+        redirectUrl,
+        redirectPreservePath,
+        redirectStatusCode,
         authMode: meta.authMode,
         protectMode: meta.protectMode,
         pathPatternsJson: JSON.stringify(meta.pathPatterns),
@@ -1240,7 +1463,11 @@ export class SitesService {
           name,
           iconUrl,
           darkIconUrl,
+          kind,
           upstream: meta.upstream,
+          redirectUrl,
+          redirectPreservePath,
+          redirectStatusCode,
           authMode: meta.authMode,
           protectMode: meta.protectMode,
           pathPatternsJson: JSON.stringify(meta.pathPatterns),

@@ -5,7 +5,8 @@ import path from "node:path";
 import type { CreateSiteInput } from "../sites/service.js";
 
 export type NpmImportSite = CreateSiteInput & {
-  npmProxyHostId: number;
+  npmProxyHostId?: number;
+  npmRedirectionHostId?: number;
   sourceDomains: string[];
   /** NPM advanced_config looked like Authentik nginx forward auth */
   authentikForwardAuth: boolean;
@@ -15,7 +16,6 @@ export type NpmImportWarning = {
   kind:
     | "access_list"
     | "custom_locations"
-    | "redirection"
     | "stream"
     | "dead_host"
     | "parse"
@@ -54,6 +54,48 @@ type ProxyHostRow = {
   access_list_id: number;
   advanced_config: string | null;
 };
+
+type RedirectionHostRow = {
+  id: number;
+  is_deleted: number;
+  domain_names: string;
+  forward_domain_name: string;
+  forward_scheme: string;
+  forward_http_code: number;
+  preserve_path: number;
+  certificate_id: number;
+  ssl_forced: number;
+  enabled: number;
+};
+
+/** Build absolute redirect URL from NPM redirection_host fields. */
+export function buildNpmRedirectUrl(
+  scheme: string,
+  forwardDomain: string,
+  opts?: { sslForced?: boolean; hasCert?: boolean },
+): string {
+  const domain = forwardDomain.trim().replace(/\/+$/, "");
+  if (!domain) {
+    throw new Error("Redirect forward domain is empty");
+  }
+
+  // Already absolute
+  if (/^https?:\/\//i.test(domain)) {
+    return domain;
+  }
+
+  let proto = (scheme || "https").toLowerCase().trim();
+  if (proto === "$scheme" || proto === "auto" || !proto) {
+    // NPM $scheme → https when SSL forced / cert present, else https (safe default)
+    proto = opts?.sslForced || opts?.hasCert ? "https" : "https";
+  }
+
+  if (proto !== "http" && proto !== "https") {
+    proto = "https";
+  }
+
+  return `${proto}://${domain}`;
+}
 
 function parseJsonArray(raw: string | null | undefined): unknown[] {
   if (!raw) return [];
@@ -146,12 +188,15 @@ export function parseNpmSqlite(dbPath: string): NpmImportPreview {
       .all() as ProxyHostRow[];
 
     let skippedDeleted = 0;
+    let proxyHostsActive = 0;
     let authentikForwardAuth = 0;
     for (const row of rows) {
       if (row.is_deleted) {
         skippedDeleted += 1;
         continue;
       }
+
+      proxyHostsActive += 1;
 
       const domains = parseDomainNames(row.domain_names);
       if (!domains.length) {
@@ -201,6 +246,7 @@ export function parseNpmSqlite(dbPath: string): NpmImportPreview {
           npmProxyHostId: row.id,
           sourceDomains: domains,
           authentikForwardAuth: hasAuthentik,
+          kind: "proxy",
           hostname,
           upstream,
           authMode: "none",
@@ -220,15 +266,80 @@ export function parseNpmSqlite(dbPath: string): NpmImportPreview {
       });
     }
 
-    const redirections = names.has("redirection_host")
-      ? (
-          db
-            .prepare(
-              `SELECT COUNT(*) AS c FROM redirection_host WHERE is_deleted=0`,
-            )
-            .get() as { c: number }
-        ).c
-      : 0;
+    let redirections = 0;
+    if (names.has("redirection_host")) {
+      const redirectRows = db
+        .prepare(
+          `SELECT id, is_deleted, domain_names, forward_domain_name,
+                  forward_scheme, forward_http_code, preserve_path,
+                  certificate_id, ssl_forced, enabled
+           FROM redirection_host`,
+        )
+        .all() as RedirectionHostRow[];
+
+      for (const row of redirectRows) {
+        if (row.is_deleted) {
+          skippedDeleted += 1;
+          continue;
+        }
+
+        const domains = parseDomainNames(row.domain_names);
+        if (!domains.length) {
+          warnings.push({
+            kind: "parse",
+            npmId: row.id,
+            message: `Redirection host #${row.id} has no domain names`,
+          });
+
+          continue;
+        }
+
+        const hasCert = Number(row.certificate_id) > 0;
+        const sslForced = Boolean(row.ssl_forced);
+        let redirectUrl: string;
+        try {
+          redirectUrl = buildNpmRedirectUrl(
+            row.forward_scheme,
+            row.forward_domain_name || "",
+            { sslForced, hasCert },
+          );
+        } catch (err) {
+          warnings.push({
+            kind: "parse",
+            npmId: row.id,
+            message: `Redirection host #${row.id}: ${err instanceof Error ? err.message : String(err)}`,
+          });
+
+          continue;
+        }
+
+        const statusRaw = Number(row.forward_http_code) || 302;
+        const redirectStatusCode = [301, 302, 307, 308].includes(statusRaw)
+          ? statusRaw
+          : 302;
+
+        redirections += 1;
+        for (const hostname of domains) {
+          sites.push({
+            npmRedirectionHostId: row.id,
+            sourceDomains: domains,
+            authentikForwardAuth: false,
+            kind: "redirect",
+            hostname,
+            upstream: "",
+            redirectUrl,
+            redirectPreservePath: row.preserve_path !== 0,
+            redirectStatusCode,
+            authMode: "none",
+            sslEnabled: hasCert,
+            enabled: Boolean(row.enabled),
+            websockets: false,
+            forceSsl: hasCert && sslForced,
+            hsts: false,
+          });
+        }
+      }
+    }
 
     const streams = names.has("stream")
       ? (
@@ -245,13 +356,6 @@ export function parseNpmSqlite(dbPath: string): NpmImportPreview {
             .get() as { c: number }
         ).c
       : 0;
-
-    if (redirections) {
-      warnings.push({
-        kind: "redirection",
-        message: `${redirections} redirection host(s) were skipped (not supported yet)`,
-      });
-    }
 
     if (streams) {
       warnings.push({
@@ -271,7 +375,7 @@ export function parseNpmSqlite(dbPath: string): NpmImportPreview {
       sites,
       warnings,
       summary: {
-        proxyHosts: rows.length - skippedDeleted,
+        proxyHosts: proxyHostsActive,
         sites: sites.length,
         skippedDeleted,
         redirections,

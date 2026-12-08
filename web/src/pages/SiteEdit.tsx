@@ -27,6 +27,7 @@ import {
   Input,
   PageHeader,
   Select,
+  SwitchRow,
 } from "@/components/ui";
 import { UpstreamField } from "@/components/UpstreamField";
 import { api } from "@/lib/api";
@@ -37,6 +38,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 type AuthMode = "none" | "app_oidc" | "forward_auth";
 type ProtectMode = "all" | "include" | "exclude";
+type SiteKind = "proxy" | "redirect";
 
 type SiteMeta = {
   id: string;
@@ -44,7 +46,11 @@ type SiteMeta = {
   name?: string;
   iconUrl?: string;
   darkIconUrl?: string;
+  kind?: SiteKind;
   upstream: string;
+  redirectUrl?: string;
+  redirectPreservePath?: boolean;
+  redirectStatusCode?: number;
   authMode: AuthMode;
   protectMode: ProtectMode;
   pathPatterns: string[];
@@ -64,7 +70,11 @@ type SiteDraft = {
   name: string;
   iconUrl: string;
   darkIconUrl: string;
+  kind: SiteKind;
   upstream: string;
+  redirectUrl: string;
+  redirectPreservePath: boolean;
+  redirectStatusCode: 301 | 302 | 307 | 308;
   authMode: AuthMode;
   protectMode: ProtectMode;
   pathPatterns: string[];
@@ -83,7 +93,11 @@ function normalizeDraft(d: SiteDraft): string {
     name: d.name.trim(),
     iconUrl: d.iconUrl.trim(),
     darkIconUrl: d.darkIconUrl.trim(),
+    kind: d.kind,
     upstream: d.upstream.trim(),
+    redirectUrl: d.redirectUrl.trim(),
+    redirectPreservePath: d.redirectPreservePath,
+    redirectStatusCode: d.redirectStatusCode,
     authMode: d.authMode,
     protectMode: d.protectMode,
     pathPatterns: compactStringList(d.pathPatterns),
@@ -98,12 +112,18 @@ function normalizeDraft(d: SiteDraft): string {
 }
 
 function draftFromMeta(meta: SiteMeta): SiteDraft {
+  const status = meta.redirectStatusCode;
   return {
     hostname: meta.hostname,
     name: meta.name || "",
     iconUrl: meta.iconUrl || "",
     darkIconUrl: meta.darkIconUrl || "",
+    kind: meta.kind === "redirect" ? "redirect" : "proxy",
     upstream: meta.upstream || "",
+    redirectUrl: meta.redirectUrl || "",
+    redirectPreservePath: meta.redirectPreservePath !== false,
+    redirectStatusCode:
+      status === 301 || status === 307 || status === 308 ? status : 302,
     authMode: meta.authMode || "none",
     protectMode: meta.protectMode || "all",
     pathPatterns: meta.pathPatterns?.length ? meta.pathPatterns : [""],
@@ -215,34 +235,50 @@ export function SiteEditPage() {
         oidcClientSecret?: string | null;
       }>(`/api/sites/${id}`, {
         method: "PATCH",
-        json: {
-          hostname: draft.hostname,
-          name: draft.name.trim(),
-          iconUrl: draft.iconUrl.trim(),
-          darkIconUrl: draft.darkIconUrl.trim(),
-          upstream: draft.upstream,
-          authMode: draft.authMode,
-          protectMode: draft.protectMode,
-          pathPatterns: compactStringList(draft.pathPatterns),
-          allowedGroupIds: draft.allowedGroups,
-          bootstrapOidc:
-            draft.authMode === "app_oidc" && !pocketIdClientId
-              ? draft.bootstrapOidc
-              : false,
-          oidcCallbackURLs: compactStringList(draft.oidcCallbacks),
-          pocketIdClientId:
-            draft.authMode === "forward_auth"
-              ? draft.selectedOidcClientId
-              : undefined,
-          rotateClientSecret:
-            draft.authMode === "forward_auth"
-              ? !draft.selectedOidcClientId ||
-                draft.selectedOidcClientId !== (pocketIdClientId || "")
-              : undefined,
-          rootRedirect: draft.rootRedirect.trim(),
-          customHeaders: compactHeaderPairs(draft.customHeaders),
-          ...draft.flags,
-        },
+        json:
+          draft.kind === "redirect"
+            ? {
+                hostname: draft.hostname,
+                name: draft.name.trim(),
+                iconUrl: draft.iconUrl.trim(),
+                darkIconUrl: draft.darkIconUrl.trim(),
+                kind: "redirect",
+                redirectUrl: draft.redirectUrl.trim(),
+                redirectPreservePath: draft.redirectPreservePath,
+                redirectStatusCode: draft.redirectStatusCode,
+                authMode: "none",
+                ...draft.flags,
+                websockets: false,
+              }
+            : {
+                hostname: draft.hostname,
+                name: draft.name.trim(),
+                iconUrl: draft.iconUrl.trim(),
+                darkIconUrl: draft.darkIconUrl.trim(),
+                kind: "proxy",
+                upstream: draft.upstream,
+                authMode: draft.authMode,
+                protectMode: draft.protectMode,
+                pathPatterns: compactStringList(draft.pathPatterns),
+                allowedGroupIds: draft.allowedGroups,
+                bootstrapOidc:
+                  draft.authMode === "app_oidc" && !pocketIdClientId
+                    ? draft.bootstrapOidc
+                    : false,
+                oidcCallbackURLs: compactStringList(draft.oidcCallbacks),
+                pocketIdClientId:
+                  draft.authMode === "forward_auth"
+                    ? draft.selectedOidcClientId
+                    : undefined,
+                rotateClientSecret:
+                  draft.authMode === "forward_auth"
+                    ? !draft.selectedOidcClientId ||
+                      draft.selectedOidcClientId !== (pocketIdClientId || "")
+                    : undefined,
+                rootRedirect: draft.rootRedirect.trim(),
+                customHeaders: compactHeaderPairs(draft.customHeaders),
+                ...draft.flags,
+              },
       });
 
       if (result.meta) {
@@ -299,7 +335,9 @@ export function SiteEditPage() {
 
   const canSave =
     Boolean(draft.hostname.trim()) &&
-    Boolean(parseUpstream(draft.upstream).dial);
+    (draft.kind === "redirect"
+      ? Boolean(draft.redirectUrl.trim())
+      : Boolean(parseUpstream(draft.upstream).dial));
 
   const host = draft.hostname.trim();
   const hostScheme = draft.flags.sslEnabled === false ? "http" : "https";
@@ -387,8 +425,21 @@ export function SiteEditPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Proxy settings" />
+        <CardHeader
+          title={
+            draft.kind === "redirect" ? "Redirect settings" : "Proxy settings"
+          }
+        />
         <CardBody>
+          <Field label="Kind">
+            <Select
+              value={draft.kind}
+              onChange={(e) => patchDraft({ kind: e.target.value as SiteKind })}
+            >
+              <option value="proxy">Proxy</option>
+              <option value="redirect">Redirect</option>
+            </Select>
+          </Field>
           <div className="grid gap-4 md:grid-cols-2">
             <Field
               label="Hostname"
@@ -411,202 +462,253 @@ export function SiteEditPage() {
                 onChange={(e) => patchDraft({ hostname: e.target.value })}
               />
             </Field>
-            <UpstreamField
-              value={draft.upstream}
-              onChange={(upstream) => patchDraft({ upstream })}
-              placeholder="app:3000"
-            />
+            {draft.kind === "proxy" ? (
+              <UpstreamField
+                value={draft.upstream}
+                onChange={(upstream) => patchDraft({ upstream })}
+                placeholder="app:3000"
+              />
+            ) : (
+              <Field
+                label="Target URL"
+                hint="Absolute URL, e.g. https://new.example.com"
+              >
+                <Input
+                  value={draft.redirectUrl}
+                  onChange={(e) => patchDraft({ redirectUrl: e.target.value })}
+                  placeholder="https://new.example.com"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </Field>
+            )}
           </div>
+
+          {draft.kind === "redirect" ? (
+            <div className="mb-4 space-y-1">
+              <SwitchRow
+                label="Preserve path & query"
+                description="Append the request path and query string onto the target URL."
+                checked={draft.redirectPreservePath}
+                onChange={(redirectPreservePath) =>
+                  patchDraft({ redirectPreservePath })
+                }
+              />
+              <Field label="Status code">
+                <Select
+                  value={String(draft.redirectStatusCode)}
+                  onChange={(e) =>
+                    patchDraft({
+                      redirectStatusCode: Number(e.target.value) as
+                        301 | 302 | 307 | 308,
+                    })
+                  }
+                >
+                  <option value="301">301 Permanent</option>
+                  <option value="302">302 Found</option>
+                  <option value="307">307 Temporary</option>
+                  <option value="308">308 Permanent</option>
+                </Select>
+              </Field>
+            </div>
+          ) : null}
 
           <SiteProxySwitches
             value={draft.flags}
             onChange={(flags) => patchDraft({ flags })}
+            hideWebsockets={draft.kind === "redirect"}
           />
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader
-          title="Advanced"
-          description="Optional routing tweaks and upstream request headers."
-        />
-        <CardBody>
-          <Field
-            label="Redirect / to"
-            hint="Leave empty to proxy /. Example: /admin for Pi-hole."
-          >
-            <Input
-              value={draft.rootRedirect}
-              onChange={(e) => patchDraft({ rootRedirect: e.target.value })}
-              placeholder="/admin"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </Field>
-
-          <Field
-            label="Custom request headers"
-            hint="Sent to the upstream. For forward auth: {http.auth.user.username} / .groups / .email / .name — injected from Pocket ID claims."
-          >
-            <div className="space-y-3">
-              <HeaderPairsEditor
-                values={draft.customHeaders}
-                onChange={(customHeaders) => patchDraft({ customHeaders })}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  patchDraft({
-                    customHeaders: mergeHeaderPresets(
-                      draft.customHeaders,
-                      FORWARD_AUTH_CLAIM_HEADERS,
-                    ),
-                  })
-                }
-              >
-                Add forwarded identity headers
-              </Button>
-            </div>
-          </Field>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Authentication"
-          description="Protect this site with Pocket ID (app OIDC or Caddy forward auth)."
-        />
-        <CardBody>
-          <Field label="Auth mode">
-            <Select
-              value={draft.authMode}
-              onChange={(e) =>
-                patchDraft({ authMode: e.target.value as AuthMode })
-              }
+      {draft.kind === "proxy" ? (
+        <Card>
+          <CardHeader
+            title="Advanced"
+            description="Optional routing tweaks and upstream request headers."
+          />
+          <CardBody>
+            <Field
+              label="Redirect / to"
+              hint="Leave empty to proxy /. Example: /admin for Pi-hole."
             >
-              <option value="none">No auth (plain reverse proxy)</option>
-              <option value="app_oidc">App has its own OIDC</option>
-              <option value="forward_auth">
-                Forward auth via caddy-security + Pocket ID
-              </option>
-            </Select>
-          </Field>
-
-          {pocketIdClientId ? (
-            <p className="mb-4 text-xs text-muted-foreground">
-              Pocket ID client:{" "}
-              <code className="rounded bg-muted px-1 py-0.5">
-                {pocketIdClientId}
-              </code>
-            </p>
-          ) : null}
-
-          {enablingForwardAuth ? (
-            <Alert tone="neutral">
-              Saving will create a Pocket ID OIDC client and wire caddy-security
-              forward auth for this hostname.
-            </Alert>
-          ) : null}
-
-          {draft.authMode === "app_oidc" ? (
-            <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
-              {!pocketIdClientId ? (
-                <>
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="size-4 rounded border-input"
-                      checked={draft.bootstrapOidc}
-                      onChange={(e) =>
-                        patchDraft({ bootstrapOidc: e.target.checked })
-                      }
-                    />
-                    Bootstrap Pocket ID OIDC client for this app
-                  </label>
-                  {draft.bootstrapOidc ? (
-                    <Field
-                      label="Callback URLs"
-                      hint="URL(s) your app expects. Wildcards are supported."
-                    >
-                      <StringListEditor
-                        values={draft.oidcCallbacks}
-                        onChange={(oidcCallbacks) =>
-                          patchDraft({ oidcCallbacks })
-                        }
-                        placeholder={`https://${draft.hostname || "app.example.com"}/oauth/callback`}
-                        addLabel="Add callback URL"
-                      />
-                    </Field>
-                  ) : null}
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  OIDC client already linked. Update allowed groups below if
-                  needed.
-                </p>
-              )}
-            </div>
-          ) : null}
-
-          {draft.authMode === "forward_auth" ? (
-            <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
-              <OidcClientSelect
-                value={draft.selectedOidcClientId}
-                onChange={(selectedOidcClientId) =>
-                  patchDraft({ selectedOidcClientId })
-                }
+              <Input
+                value={draft.rootRedirect}
+                onChange={(e) => patchDraft({ rootRedirect: e.target.value })}
+                placeholder="/admin"
+                autoComplete="off"
+                spellCheck={false}
               />
-              <Field label="Protect mode">
-                <Select
-                  value={draft.protectMode}
-                  onChange={(e) =>
+            </Field>
+
+            <Field
+              label="Custom request headers"
+              hint="Sent to the upstream. For forward auth: {http.auth.user.username} / .groups / .email / .name — injected from Pocket ID claims."
+            >
+              <div className="space-y-3">
+                <HeaderPairsEditor
+                  values={draft.customHeaders}
+                  onChange={(customHeaders) => patchDraft({ customHeaders })}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
                     patchDraft({
-                      protectMode: e.target.value as ProtectMode,
+                      customHeaders: mergeHeaderPresets(
+                        draft.customHeaders,
+                        FORWARD_AUTH_CLAIM_HEADERS,
+                      ),
                     })
                   }
                 >
-                  <option value="all">Protect all paths</option>
-                  <option value="include">Protect only matching paths</option>
-                  <option value="exclude">
-                    Protect all except matching paths
-                  </option>
-                </Select>
-              </Field>
-              {draft.protectMode !== "all" ? (
-                <Field
-                  label="Path patterns"
-                  hint="Wildcards are supported, e.g. /api/* or /assets/*"
-                >
-                  <StringListEditor
-                    values={draft.pathPatterns}
-                    onChange={(pathPatterns) => patchDraft({ pathPatterns })}
-                    placeholder={
-                      draft.protectMode === "include" ? "/admin/*" : "/assets/*"
-                    }
-                    addLabel="Add path pattern"
-                  />
-                </Field>
-              ) : null}
-            </div>
-          ) : null}
-
-          {draft.authMode === "app_oidc" ||
-          draft.authMode === "forward_auth" ? (
-            <Field
-              label="Allowed user groups"
-              hint="Restrict the Pocket ID OIDC client to these groups. Leave empty to allow any authenticated user."
-            >
-              <GroupTagsInput
-                groups={groups}
-                value={draft.allowedGroups}
-                onChange={(allowedGroups) => patchDraft({ allowedGroups })}
-              />
+                  Add forwarded identity headers
+                </Button>
+              </div>
             </Field>
-          ) : null}
-        </CardBody>
-      </Card>
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {draft.kind === "proxy" ? (
+        <Card>
+          <CardHeader
+            title="Authentication"
+            description="Protect this site with Pocket ID (app OIDC or Caddy forward auth)."
+          />
+          <CardBody>
+            <Field label="Auth mode">
+              <Select
+                value={draft.authMode}
+                onChange={(e) =>
+                  patchDraft({ authMode: e.target.value as AuthMode })
+                }
+              >
+                <option value="none">No auth (plain reverse proxy)</option>
+                <option value="app_oidc">App has its own OIDC</option>
+                <option value="forward_auth">
+                  Forward auth via caddy-security + Pocket ID
+                </option>
+              </Select>
+            </Field>
+
+            {pocketIdClientId ? (
+              <p className="mb-4 text-xs text-muted-foreground">
+                Pocket ID client:{" "}
+                <code className="rounded bg-muted px-1 py-0.5">
+                  {pocketIdClientId}
+                </code>
+              </p>
+            ) : null}
+
+            {enablingForwardAuth ? (
+              <Alert tone="neutral">
+                Saving will create a Pocket ID OIDC client and wire
+                caddy-security forward auth for this hostname.
+              </Alert>
+            ) : null}
+
+            {draft.authMode === "app_oidc" ? (
+              <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
+                {!pocketIdClientId ? (
+                  <>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="size-4 rounded border-input"
+                        checked={draft.bootstrapOidc}
+                        onChange={(e) =>
+                          patchDraft({ bootstrapOidc: e.target.checked })
+                        }
+                      />
+                      Bootstrap Pocket ID OIDC client for this app
+                    </label>
+                    {draft.bootstrapOidc ? (
+                      <Field
+                        label="Callback URLs"
+                        hint="URL(s) your app expects. Wildcards are supported."
+                      >
+                        <StringListEditor
+                          values={draft.oidcCallbacks}
+                          onChange={(oidcCallbacks) =>
+                            patchDraft({ oidcCallbacks })
+                          }
+                          placeholder={`https://${draft.hostname || "app.example.com"}/oauth/callback`}
+                          addLabel="Add callback URL"
+                        />
+                      </Field>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    OIDC client already linked. Update allowed groups below if
+                    needed.
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            {draft.authMode === "forward_auth" ? (
+              <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
+                <OidcClientSelect
+                  value={draft.selectedOidcClientId}
+                  onChange={(selectedOidcClientId) =>
+                    patchDraft({ selectedOidcClientId })
+                  }
+                />
+                <Field label="Protect mode">
+                  <Select
+                    value={draft.protectMode}
+                    onChange={(e) =>
+                      patchDraft({
+                        protectMode: e.target.value as ProtectMode,
+                      })
+                    }
+                  >
+                    <option value="all">Protect all paths</option>
+                    <option value="include">Protect only matching paths</option>
+                    <option value="exclude">
+                      Protect all except matching paths
+                    </option>
+                  </Select>
+                </Field>
+                {draft.protectMode !== "all" ? (
+                  <Field
+                    label="Path patterns"
+                    hint="Wildcards are supported, e.g. /api/* or /assets/*"
+                  >
+                    <StringListEditor
+                      values={draft.pathPatterns}
+                      onChange={(pathPatterns) => patchDraft({ pathPatterns })}
+                      placeholder={
+                        draft.protectMode === "include"
+                          ? "/admin/*"
+                          : "/assets/*"
+                      }
+                      addLabel="Add path pattern"
+                    />
+                  </Field>
+                ) : null}
+              </div>
+            ) : null}
+
+            {draft.authMode === "app_oidc" ||
+            draft.authMode === "forward_auth" ? (
+              <Field
+                label="Allowed user groups"
+                hint="Restrict the Pocket ID OIDC client to these groups. Leave empty to allow any authenticated user."
+              >
+                <GroupTagsInput
+                  groups={groups}
+                  value={draft.allowedGroups}
+                  onChange={(allowedGroups) => patchDraft({ allowedGroups })}
+                />
+              </Field>
+            ) : null}
+          </CardBody>
+        </Card>
+      ) : null}
 
       <Card className="border-destructive/40">
         <CardHeader

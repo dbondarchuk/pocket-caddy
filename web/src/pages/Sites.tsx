@@ -25,7 +25,9 @@ type SiteRow = {
     name?: string;
     iconUrl?: string;
     darkIconUrl?: string;
+    kind?: "proxy" | "redirect";
     upstream?: string;
+    redirectUrl?: string;
     authMode: string;
     protectMode: string;
     pathPatterns: string[];
@@ -44,6 +46,10 @@ export function SitesPage() {
   const navigate = useNavigate();
   const [sites, setSites] = useState<SiteRow[]>([]);
   const [query, setQuery] = useState("");
+  const [kindFilter, setKindFilter] = useState<"all" | "proxy" | "redirect">(
+    "all",
+  );
+
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(
@@ -77,28 +83,33 @@ export function SitesPage() {
     const forwardedHost = (s: SiteRow) =>
       (s.meta?.hostname || s.hosts[0] || "").toLowerCase();
 
-    const list = !q
-      ? sites
-      : sites.filter((s) => {
-          const hay = [
-            ...s.hosts,
-            s.meta?.name,
-            s.meta?.hostname,
-            s.meta?.upstream,
-            s.meta?.authMode,
-            s.id,
-          ]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase();
+    const list = sites.filter((s) => {
+      const kind = s.meta?.kind === "redirect" ? "redirect" : "proxy";
+      if (kindFilter !== "all" && s.meta && kind !== kindFilter) return false;
+      if (kindFilter === "redirect" && !s.meta) return false;
+      if (!q) return true;
 
-          return hay.includes(q);
-        });
+      const hay = [
+        ...s.hosts,
+        s.meta?.name,
+        s.meta?.hostname,
+        s.meta?.upstream,
+        s.meta?.redirectUrl,
+        s.meta?.kind,
+        s.meta?.authMode,
+        s.id,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return hay.includes(q);
+    });
 
     return [...list].sort((a, b) =>
       forwardedHost(a).localeCompare(forwardedHost(b)),
     );
-  }, [sites, query]);
+  }, [sites, query, kindFilter]);
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -155,7 +166,7 @@ export function SitesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Sites"
-        description="Reverse-proxy sites with optional Pocket ID OIDC or forward auth."
+        description="Reverse-proxy and redirect hostnames with optional Pocket ID OIDC or forward auth."
         action={
           <div className="flex flex-wrap gap-2">
             {devMode ? (
@@ -213,6 +224,28 @@ export function SitesPage() {
           icon={<Globe2 className="size-4" />}
           action={
             <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-lg border border-border/80 p-0.5 text-xs">
+                {(
+                  [
+                    ["all", "All"],
+                    ["proxy", "Proxy"],
+                    ["redirect", "Redirects"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      kindFilter === value
+                        ? "bg-muted text-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                    onClick={() => setKindFilter(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <Button
                 variant="ghost"
                 size="sm"
@@ -274,8 +307,12 @@ export function SitesPage() {
                 const manageId = s.meta?.id || s.id || null;
                 const isManaged = Boolean(s.meta);
                 const enabled = s.meta?.enabled !== false;
-                const upstream = s.meta?.upstream?.trim() || "";
-                const routeLine = [hostLabel, upstream ? `→ ${upstream}` : ""]
+                const isRedirect = s.meta?.kind === "redirect";
+                const target = isRedirect
+                  ? s.meta?.redirectUrl?.trim() || ""
+                  : s.meta?.upstream?.trim() || "";
+
+                const routeLine = [hostLabel, target ? `→ ${target}` : ""]
                   .filter(Boolean)
                   .join(" ");
 
@@ -355,14 +392,17 @@ export function SitesPage() {
                               {s.meta.sslEnabled === false ? "HTTP" : "SSL"}
                             </Badge>
                           ) : null}
+                          {isRedirect ? (
+                            <Badge tone="neutral">redirect</Badge>
+                          ) : null}
                           {s.meta?.forceSsl ? <Badge>force SSL</Badge> : null}
                           {s.meta?.hsts ? <Badge>HSTS</Badge> : null}
-                          {s.meta?.websockets === false ? (
+                          {!isRedirect && s.meta?.websockets === false ? (
                             <Badge tone="warning">no WS</Badge>
-                          ) : s.meta ? (
+                          ) : !isRedirect && s.meta ? (
                             <Badge>WebSockets</Badge>
                           ) : null}
-                          {s.meta ? (
+                          {s.meta && !isRedirect ? (
                             <Badge
                               tone={
                                 s.meta.needsOidcProvisioning
@@ -372,9 +412,9 @@ export function SitesPage() {
                             >
                               {s.meta.authMode}
                             </Badge>
-                          ) : (
+                          ) : !s.meta ? (
                             <Badge>unmanaged</Badge>
-                          )}
+                          ) : null}
                           {s.meta?.needsOidcProvisioning ? (
                             <Badge tone="danger">
                               missing OIDC in Pocket ID

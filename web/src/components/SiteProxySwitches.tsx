@@ -11,9 +11,11 @@ export type SiteProxyFlags = {
 export function SiteProxySwitches({
   value,
   onChange,
+  hideWebsockets = false,
 }: {
   value: SiteProxyFlags;
   onChange: (next: SiteProxyFlags) => void;
+  hideWebsockets?: boolean;
 }) {
   function set<K extends keyof SiteProxyFlags>(key: K, v: SiteProxyFlags[K]) {
     const next = { ...value, [key]: v };
@@ -59,12 +61,14 @@ export function SiteProxySwitches({
         disabled={!value.sslEnabled || !value.forceSsl}
         onChange={(v) => set("hsts", v)}
       />
-      <SwitchRow
-        label="WebSockets support"
-        description="Allow WebSocket upgrades through the reverse proxy."
-        checked={value.websockets}
-        onChange={(v) => set("websockets", v)}
-      />
+      {hideWebsockets ? null : (
+        <SwitchRow
+          label="WebSockets support"
+          description="Allow WebSocket upgrades through the reverse proxy."
+          checked={value.websockets}
+          onChange={(v) => set("websockets", v)}
+        />
+      )}
     </div>
   );
 }

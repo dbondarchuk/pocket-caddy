@@ -1,0 +1,4 @@
+ALTER TABLE sites_meta ADD COLUMN kind TEXT NOT NULL DEFAULT 'proxy';
+ALTER TABLE sites_meta ADD COLUMN redirect_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE sites_meta ADD COLUMN redirect_preserve_path INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE sites_meta ADD COLUMN redirect_status_code INTEGER NOT NULL DEFAULT 302;

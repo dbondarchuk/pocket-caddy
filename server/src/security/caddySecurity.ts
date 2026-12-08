@@ -463,6 +463,95 @@ export function withRootRedirect(
   ];
 }
 
+export type RedirectSiteOptions = {
+  /** Absolute base URL, e.g. https://new.example.com or https://new.example.com/app */
+  redirectUrl: string;
+  /** Append {http.request.uri} (path + query) onto the base */
+  preservePath?: boolean;
+  /** 301 | 302 | 307 | 308 */
+  statusCode?: number;
+  enabled?: boolean;
+  hsts?: boolean;
+};
+
+const REDIRECT_STATUS_CODES = new Set([301, 302, 307, 308]);
+
+/** Normalize and validate a host-level redirect target URL. */
+export function normalizeRedirectUrl(raw: string | null | undefined): string {
+  const v = (raw ?? "").trim();
+  if (!v) {
+    throw new Error("Redirect URL is required");
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(v);
+  } catch {
+    throw new Error("Redirect URL must be absolute (e.g. https://example.com)");
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Redirect URL must use http or https");
+  }
+
+  // Keep path if present; drop trailing slash so preserve-path join is clean
+  const path =
+    parsed.pathname === "/"
+      ? ""
+      : parsed.pathname.replace(/\/+$/, "") || parsed.pathname;
+
+  return `${parsed.protocol}//${parsed.host}${path}${parsed.search}${parsed.hash}`;
+}
+
+export function normalizeRedirectStatusCode(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!REDIRECT_STATUS_CODES.has(n)) {
+    throw new Error("Redirect status must be 301, 302, 307, or 308");
+  }
+
+  return n;
+}
+
+/** Host-level redirect (NPM redirection host). */
+export function buildRedirectHandlers(opts: RedirectSiteOptions): unknown[] {
+  if (opts.enabled === false) {
+    return [
+      {
+        handler: "static_response",
+        status_code: 503,
+        body: "This site is temporarily disabled.",
+      },
+    ];
+  }
+
+  const base = normalizeRedirectUrl(opts.redirectUrl);
+  const status = normalizeRedirectStatusCode(opts.statusCode ?? 302);
+  const location =
+    opts.preservePath === false ? base : `${base}{http.request.uri}`;
+
+  const chain: unknown[] = [];
+  if (opts.hsts) {
+    chain.push({
+      handler: "headers",
+      response: {
+        set: {
+          "Strict-Transport-Security": [
+            "max-age=31536000; includeSubDomains; preload",
+          ],
+        },
+      },
+    });
+  }
+
+  chain.push({
+    handler: "static_response",
+    status_code: status,
+    headers: { Location: [location] },
+  });
+
+  return chain;
+}
+
 export function buildPlainProxyHandlers(
   upstreamOrOpts: string | ProxyFeatureOptions,
 ): unknown[] {

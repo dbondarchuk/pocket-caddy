@@ -1052,8 +1052,23 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         name: z.string().max(50).optional(),
         iconUrl: z.string().url().or(z.literal("")).optional(),
         darkIconUrl: z.string().url().or(z.literal("")).optional(),
-        upstream: z.string().min(1),
-        authMode: z.enum(["none", "app_oidc", "forward_auth"]),
+        kind: z.enum(["proxy", "redirect"]).optional().default("proxy"),
+        upstream: z.string().optional().default(""),
+        redirectUrl: z.string().optional().default(""),
+        redirectPreservePath: z.boolean().optional().default(true),
+        redirectStatusCode: z
+          .union([
+            z.literal(301),
+            z.literal(302),
+            z.literal(307),
+            z.literal(308),
+          ])
+          .optional()
+          .default(302),
+        authMode: z
+          .enum(["none", "app_oidc", "forward_auth"])
+          .optional()
+          .default("none"),
         protectMode: z.enum(["all", "include", "exclude"]).optional(),
         pathPatterns: z.array(z.string()).optional(),
         allowedGroupIds: z.array(z.string()).optional(),
@@ -1077,6 +1092,23 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           )
           .optional()
           .default([]),
+      })
+      .superRefine((val, ctx) => {
+        if (val.kind === "redirect") {
+          if (!val.redirectUrl?.trim()) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: "redirectUrl is required for redirect sites",
+              path: ["redirectUrl"],
+            });
+          }
+        } else if (!val.upstream?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "upstream is required for proxy sites",
+            path: ["upstream"],
+          });
+        }
       })
       .parse(req.body);
 
@@ -1123,8 +1155,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const meta = ctx.sites.getMeta(id);
     if (!meta) return reply.code(404).send({ error: "Site not found" });
 
-    // Backfill upstream from live Caddy config when older rows lack it
-    if (!meta.upstream) {
+    // Backfill upstream from live Caddy config when older proxy rows lack it
+    if (meta.kind !== "redirect" && !meta.upstream) {
       const caddy = createCaddyFromSettings(ctx.settings);
       if (caddy) {
         try {
@@ -1154,7 +1186,18 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         name: z.string().max(50).optional(),
         iconUrl: z.string().url().or(z.literal("")).optional(),
         darkIconUrl: z.string().url().or(z.literal("")).optional(),
+        kind: z.enum(["proxy", "redirect"]).optional(),
         upstream: z.string().min(1).optional(),
+        redirectUrl: z.string().optional(),
+        redirectPreservePath: z.boolean().optional(),
+        redirectStatusCode: z
+          .union([
+            z.literal(301),
+            z.literal(302),
+            z.literal(307),
+            z.literal(308),
+          ])
+          .optional(),
         authMode: z.enum(["none", "app_oidc", "forward_auth"]).optional(),
         protectMode: z.enum(["all", "include", "exclude"]).optional(),
         pathPatterns: z.array(z.string()).optional(),

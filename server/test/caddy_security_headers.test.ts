@@ -3,7 +3,9 @@ import {
   AUTHENTIK_CLAIM_HEADERS,
   FORWARD_AUTH_CLAIM_HEADERS,
   buildForwardAuthHandlers,
+  buildRedirectHandlers,
   normalizeCustomHeaders,
+  normalizeRedirectUrl,
   normalizeRootRedirect,
   splitCustomHeaders,
   withRootRedirect,
@@ -81,6 +83,62 @@ describe("normalizeRootRedirect", () => {
 
     expect(() => normalizeRootRedirect("//evil.example")).toThrow(
       /relative path/i,
+    );
+  });
+});
+
+describe("buildRedirectHandlers", () => {
+  it("preserves path and query by default", () => {
+    const handlers = buildRedirectHandlers({
+      redirectUrl: "https://new.example.com/app",
+      statusCode: 301,
+    });
+
+    expect(handlers).toEqual([
+      {
+        handler: "static_response",
+        status_code: 301,
+        headers: {
+          Location: ["https://new.example.com/app{http.request.uri}"],
+        },
+      },
+    ]);
+  });
+
+  it("can redirect to a fixed URL without preserving path", () => {
+    const handlers = buildRedirectHandlers({
+      redirectUrl: "https://new.example.com/",
+      preservePath: false,
+      statusCode: 302,
+    });
+
+    expect(handlers).toEqual([
+      {
+        handler: "static_response",
+        status_code: 302,
+        headers: { Location: ["https://new.example.com"] },
+      },
+    ]);
+  });
+
+  it("returns 503 when the site is disabled", () => {
+    const handlers = buildRedirectHandlers({
+      redirectUrl: "https://new.example.com",
+      enabled: false,
+    });
+
+    expect(handlers).toEqual([
+      {
+        handler: "static_response",
+        status_code: 503,
+        body: "This site is temporarily disabled.",
+      },
+    ]);
+  });
+
+  it("normalizes trailing slashes on the base URL", () => {
+    expect(normalizeRedirectUrl("https://new.example.com/app/")).toBe(
+      "https://new.example.com/app",
     );
   });
 });

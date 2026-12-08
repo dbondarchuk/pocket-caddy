@@ -69,6 +69,16 @@ export const sitesMeta = sqliteTable("sites_meta", {
   iconUrl: text("icon_url").notNull().default(""),
   darkIconUrl: text("dark_icon_url").notNull().default(""),
   upstream: text("upstream").notNull().default(""),
+  /** proxy = reverse proxy; redirect = host-level HTTP redirect */
+  kind: text("kind").notNull().default("proxy"), // proxy | redirect
+  /** Absolute redirect target base (redirect sites only) */
+  redirectUrl: text("redirect_url").notNull().default(""),
+  /** Append request path+query onto redirectUrl */
+  redirectPreservePath: integer("redirect_preserve_path", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  /** 301 | 302 | 307 | 308 */
+  redirectStatusCode: integer("redirect_status_code").notNull().default(302),
   authMode: text("auth_mode").notNull().default("none"), // none | app_oidc | forward_auth
   protectMode: text("protect_mode").default("all"), // all | include | exclude
   pathPatternsJson: text("path_patterns_json").default("[]"),

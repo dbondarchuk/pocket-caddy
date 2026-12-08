@@ -15,13 +15,18 @@ import { Link, useNavigate } from "react-router-dom";
 
 type PreviewSite = {
   hostname: string;
-  upstream: string;
+  kind?: "proxy" | "redirect";
+  upstream?: string;
+  redirectUrl?: string;
+  redirectPreservePath?: boolean;
+  redirectStatusCode?: number;
   sslEnabled?: boolean;
   enabled?: boolean;
   websockets?: boolean;
   forceSsl?: boolean;
   hsts?: boolean;
-  npmProxyHostId: number;
+  npmProxyHostId?: number;
+  npmRedirectionHostId?: number;
   authentikForwardAuth?: boolean;
   alreadyExists?: boolean;
 };
@@ -155,7 +160,7 @@ export function SitesImportPage() {
     <div className="space-y-6">
       <PageHeader
         title="Import from Nginx Proxy Manager"
-        description="Upload NPM’s database.sqlite to create matching reverse-proxy sites."
+        description="Upload NPM’s database.sqlite to create matching proxy and redirect sites."
         action={
           <Button variant="outline" onClick={() => navigate("/sites")}>
             <ArrowLeft className="size-4" />
@@ -190,7 +195,8 @@ export function SitesImportPage() {
               <ul className="max-h-48 overflow-auto text-sm">
                 {result.imported.map((s) => (
                   <li key={s.siteId}>
-                    {s.hostname} → {s.upstream}
+                    {s.hostname}
+                    {s.upstream ? ` → ${s.upstream}` : ""}
                     {s.authMode === "forward_auth" ? " · forward_auth" : ""}
                     {s.needsOidcProvisioning ? " · needs OIDC" : ""}
                     {s.oidcMatched ? " · matched OIDC" : ""}
@@ -320,7 +326,7 @@ export function SitesImportPage() {
             <Card>
               <CardHeader
                 title="Preview"
-                description={`${preview.summary.proxyHosts} NPM proxy hosts → ${preview.summary.sites} site(s)`}
+                description={`${preview.summary.proxyHosts} proxy · ${preview.summary.redirections} redirect → ${preview.summary.sites} site(s)`}
                 action={
                   <Button
                     loading={busy}
@@ -373,7 +379,7 @@ export function SitesImportPage() {
                       <tr>
                         <th className="px-3 py-2 font-medium">Import</th>
                         <th className="px-3 py-2 font-medium">Host</th>
-                        <th className="px-3 py-2 font-medium">Upstream</th>
+                        <th className="px-3 py-2 font-medium">Target</th>
                         <th className="px-3 py-2 font-medium">Flags</th>
                       </tr>
                     </thead>
@@ -383,10 +389,17 @@ export function SitesImportPage() {
                           skipExisting && s.alreadyExists,
                         );
 
+                        const isRedirect = s.kind === "redirect";
+                        const target = isRedirect
+                          ? s.redirectUrl || ""
+                          : s.upstream || "";
+
+                        const rowKey = `${s.npmProxyHostId ?? s.npmRedirectionHostId}-${s.hostname}`;
+
                         const checked = selected.has(s.hostname);
                         return (
                           <tr
-                            key={`${s.npmProxyHostId}-${s.hostname}`}
+                            key={rowKey}
                             className={blocked ? "opacity-50" : undefined}
                           >
                             <td className="px-3 py-2">
@@ -414,10 +427,24 @@ export function SitesImportPage() {
                               ) : null}
                             </td>
                             <td className="px-3 py-2 text-muted-foreground">
-                              {s.upstream}
+                              {target}
                             </td>
                             <td className="px-3 py-2">
                               <div className="flex flex-wrap gap-1">
+                                {isRedirect ? (
+                                  <Badge tone="neutral">redirect</Badge>
+                                ) : (
+                                  <Badge tone="neutral">proxy</Badge>
+                                )}
+                                {isRedirect && s.redirectStatusCode ? (
+                                  <Badge tone="neutral">
+                                    {s.redirectStatusCode}
+                                  </Badge>
+                                ) : null}
+                                {isRedirect &&
+                                s.redirectPreservePath === false ? (
+                                  <Badge tone="warning">no path</Badge>
+                                ) : null}
                                 {s.enabled === false ? (
                                   <Badge tone="warning">disabled</Badge>
                                 ) : null}
@@ -432,7 +459,7 @@ export function SitesImportPage() {
                                 {s.hsts ? (
                                   <Badge tone="neutral">hsts</Badge>
                                 ) : null}
-                                {s.websockets === false ? (
+                                {!isRedirect && s.websockets === false ? (
                                   <Badge tone="warning">no-ws</Badge>
                                 ) : null}
                                 {s.authentikForwardAuth ? (
@@ -457,8 +484,8 @@ export function SitesImportPage() {
       )}
 
       <p className="text-xs text-muted-foreground">
-        Imports proxy hosts only (auth mode none). Access lists, custom
-        locations, redirections, and streams are reported as warnings.{" "}
+        Imports proxy and redirection hosts. Access lists, custom locations, and
+        streams are reported as warnings.{" "}
         <Link to="/sites" className="underline-offset-2 hover:underline">
           Back to sites
         </Link>
