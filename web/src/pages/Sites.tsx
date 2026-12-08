@@ -41,6 +41,18 @@ type SiteRow = {
   } | null;
 };
 
+function authModeLabel(mode: string): string {
+  switch (mode) {
+    case "forward_auth":
+      return "Forward Auth";
+    case "app_oidc":
+      return "Own OIDC";
+    case "none":
+    default:
+      return "No Auth";
+  }
+}
+
 export function SitesPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -378,7 +390,12 @@ export function SitesPage() {
                         <div className="mt-1 flex flex-wrap gap-2 text-xs">
                           {manageId ? (
                             <Badge tone={enabled ? "success" : "danger"}>
-                              {enabled ? "enabled" : "disabled"}
+                              {enabled ? "Enabled" : "Disabled"}
+                            </Badge>
+                          ) : null}
+                          {s.meta ? (
+                            <Badge tone="neutral">
+                              {isRedirect ? "Redirect" : "Proxy"}
                             </Badge>
                           ) : null}
                           {s.meta ? (
@@ -392,13 +409,10 @@ export function SitesPage() {
                               {s.meta.sslEnabled === false ? "HTTP" : "SSL"}
                             </Badge>
                           ) : null}
-                          {isRedirect ? (
-                            <Badge tone="neutral">redirect</Badge>
-                          ) : null}
-                          {s.meta?.forceSsl ? <Badge>force SSL</Badge> : null}
+                          {s.meta?.forceSsl ? <Badge>Force SSL</Badge> : null}
                           {s.meta?.hsts ? <Badge>HSTS</Badge> : null}
                           {!isRedirect && s.meta?.websockets === false ? (
-                            <Badge tone="warning">no WS</Badge>
+                            <Badge tone="warning">No WS</Badge>
                           ) : !isRedirect && s.meta ? (
                             <Badge>WebSockets</Badge>
                           ) : null}
@@ -407,17 +421,20 @@ export function SitesPage() {
                               tone={
                                 s.meta.needsOidcProvisioning
                                   ? "warning"
-                                  : "success"
+                                  : s.meta.authMode === "none" ||
+                                      !s.meta.authMode
+                                    ? "neutral"
+                                    : "success"
                               }
                             >
-                              {s.meta.authMode}
+                              {authModeLabel(s.meta.authMode)}
                             </Badge>
                           ) : !s.meta ? (
-                            <Badge>unmanaged</Badge>
+                            <Badge>Unmanaged</Badge>
                           ) : null}
                           {s.meta?.needsOidcProvisioning ? (
                             <Badge tone="danger">
-                              missing OIDC in Pocket ID
+                              Missing OIDC in Pocket ID
                             </Badge>
                           ) : null}
                         </div>
