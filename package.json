@@ -16,10 +16,13 @@
     "test": "npm run test -w server",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "check-translations": "npm run check-translations -w web",
+    "check-translations:fix": "npm run check-translations:fix -w web",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,css}\"",
     "db:generate": "npm run db:generate -w server",
-    "db:migrate": "npm run db:migrate -w server"
+    "db:migrate": "npm run db:migrate -w server",
+    "prepare": "husky"
   },
   "engines": {
     "node": ">=20"
@@ -28,6 +31,7 @@
     "@pocket-caddy/eslint-config": "*",
     "concurrently": "^10.1.0",
     "eslint": "^9.34.0",
+    "husky": "^9.1.7",
     "prettier": "^3.2.5",
     "prettier-plugin-organize-imports": "^4.2.0",
     "typescript": "^5.8.2"

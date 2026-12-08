@@ -17,3 +17,4 @@ server/dist/
 *.key
 *.crt
 bootstrap-output/
+web/src/i18n/scripts/*.translation-cache.json

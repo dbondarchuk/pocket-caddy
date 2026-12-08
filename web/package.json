@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "check-translations": "node src/i18n/scripts/check-translations.js",
+    "check-translations:fix": "node src/i18n/scripts/check-translations.js --fix",
+    "translate": "node src/i18n/scripts/translate-missing-locale-keys.js"
   },
   "dependencies": {
     "clsx": "^2.1.1",
