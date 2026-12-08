@@ -625,6 +625,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         publicHostname: z.string().min(1),
         /** Where Caddy reaches Pocket-Caddy (e.g. 192.168.1.10:8080). */
         upstream: z.string().min(1),
+        /**
+         * DNS provider for ACME DNS-01 (e.g. porkbun). Uses saved credentials.
+         * Empty / omitted → use the provider already applied in DNS settings,
+         * else the first saved provider. Pass "none" to skip DNS-01.
+         */
         dnsProviderId: z.string().optional(),
         dnsValues: z.record(z.string()).optional(),
         wildcard: z.boolean().optional(),
@@ -674,21 +679,49 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         ],
       });
 
-      if (body.dnsProviderId && body.dnsValues) {
-        const provider = getProvider(body.dnsProviderId);
+      const dnsChoice = (body.dnsProviderId ?? "").trim();
+      let dnsProviderId: string | null =
+        dnsChoice && dnsChoice.toLowerCase() !== "none" ? dnsChoice : null;
+
+      if (!dnsChoice) {
+        const listed = ctx.dns.listWithStatus([]);
+        dnsProviderId =
+          listed.find((p) => p.appliedToCaddy && p.configured)?.id ||
+          listed.find((p) => p.configured)?.id ||
+          null;
+      }
+
+      let tlsMode: "dns01" | "http01" = "http01";
+      if (dnsProviderId) {
+        const provider = getProvider(dnsProviderId);
         if (!provider) {
           return reply.code(400).send({ error: "Unknown DNS provider" });
+        }
+
+        let dnsProviderConfig: Record<string, unknown>;
+        try {
+          dnsProviderConfig = (
+            body.dnsValues
+              ? provider.buildProviderConfig(body.dnsValues)
+              : ctx.dns.getResolvedConfig(dnsProviderId)
+          ) as Record<string, unknown>;
+        } catch (err) {
+          return reply.code(400).send({
+            error:
+              err instanceof Error
+                ? err.message
+                : "DNS provider credentials missing — save them under DNS first",
+          });
         }
 
         mergeDns01TlsPolicy(config, {
           hostname,
           wildcard: body.wildcard,
           email: settings.acmeEmail,
-          dnsProvider: provider.buildProviderConfig(body.dnsValues) as Record<
-            string,
-            unknown
-          >,
+          dnsProvider: dnsProviderConfig,
         });
+
+        tlsMode = "dns01";
       }
 
       await caddy.loadConfig(config);
@@ -803,8 +836,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       });
 
       const nextSteps = [
-        `Point DNS for ${hostname} at your Caddy host`,
-        `Open ${publicUrl} once TLS is ready`,
+        tlsMode === "dns01"
+          ? `TLS uses DNS-01 via ${dnsProviderId} — wait a minute for the cert, then open ${publicUrl}`
+          : `TLS uses HTTP-01 — ensure port 80 reaches Caddy, wait for the cert, then open ${publicUrl}`,
       ];
 
       if (oidc) {
@@ -822,6 +856,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         hostname,
         siteId,
         publicUrl,
+        tlsMode,
+        dnsProviderId,
         oidc,
         nextSteps,
       };

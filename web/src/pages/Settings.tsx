@@ -35,6 +35,14 @@ type Settings = {
 
 type PocketGroup = { id: string; name: string; friendlyName?: string };
 
+type DnsProviderOption = {
+  id: string;
+  name: string;
+  configured: boolean;
+  appliedToCaddy: boolean;
+  status: string;
+};
+
 export function SettingsPage() {
   const { refresh } = useAuth();
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -51,6 +59,8 @@ export function SettingsPage() {
   const [publicHostname, setPublicHostname] = useState("");
   const [appUpstream, setAppUpstream] = useState("host.docker.internal:8080");
   const [domainNextSteps, setDomainNextSteps] = useState<string[]>([]);
+  const [dnsProviders, setDnsProviders] = useState<DnsProviderOption[]>([]);
+  const [dnsProviderId, setDnsProviderId] = useState("");
 
   async function load() {
     const next = await api<Settings>("/api/settings");
@@ -59,6 +69,24 @@ export function SettingsPage() {
     if (next.oidcClientId) setOidcClientId(next.oidcClientId);
     if (next.appProxy?.hostname) setPublicHostname(next.appProxy.hostname);
     if (next.appProxy?.upstream) setAppUpstream(next.appProxy.upstream);
+
+    try {
+      const providers = await api<DnsProviderOption[]>("/api/dns/providers");
+      const list = Array.isArray(providers) ? providers : [];
+      setDnsProviders(list);
+      setDnsProviderId((prev) => {
+        if (prev) return prev;
+
+        const preferred =
+          list.find((p) => p.appliedToCaddy && p.configured)?.id ||
+          list.find((p) => p.configured)?.id ||
+          "";
+
+        return preferred;
+      });
+    } catch {
+      // DNS page may be unavailable during early setup
+    }
   }
 
   useEffect(() => {
@@ -317,6 +345,7 @@ export function SettingsPage() {
           <Field
             label="Public hostname"
             hint="DNS name pointing at your Caddy host (not an IP)."
+            className="mt-4"
           >
             <Input
               value={publicHostname}
@@ -334,6 +363,39 @@ export function SettingsPage() {
               placeholder="192.168.1.10:8080"
             />
           </Field>
+          <Field
+            label="TLS / DNS-01 provider"
+            hint="Homelab setups should use DNS-01 (e.g. Porkbun). Save credentials under DNS first. HTTP-01 needs port 80 open to the public internet."
+          >
+            <Select
+              value={dnsProviderId}
+              onChange={(e) => setDnsProviderId(e.target.value)}
+            >
+              <option value="">Auto (saved DNS provider, else HTTP-01)</option>
+              <option value="none">HTTP-01 only (no DNS-01)</option>
+              {dnsProviders
+                .filter((p) => p.configured)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.appliedToCaddy ? " (applied)" : ""}
+                    {p.status === "missing" ? " — module missing in Caddy" : ""}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+          {!settings.acmeEmail?.trim() ? (
+            <Alert>
+              Set an ACME email in Application settings below before issuing
+              certificates.
+            </Alert>
+          ) : null}
+          {!dnsProviders.some((p) => p.configured) ? (
+            <Alert>
+              No DNS provider saved yet. Open DNS, save Porkbun (or another
+              provider), then re-run this switch for reliable TLS.
+            </Alert>
+          ) : null}
 
           {domainNextSteps.length ? (
             <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
@@ -357,6 +419,8 @@ export function SettingsPage() {
                     publicUrl: string;
                     hostname: string;
                     siteId: string;
+                    tlsMode?: string;
+                    dnsProviderId?: string | null;
                     oidc: {
                       clientId: string;
                       redirectUri: string;
@@ -370,6 +434,7 @@ export function SettingsPage() {
                       publicHostname,
                       upstream: appUpstream,
                       clientId: oidcClientId || undefined,
+                      dnsProviderId: dnsProviderId || undefined,
                     },
                   });
 

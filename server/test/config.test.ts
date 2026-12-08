@@ -50,7 +50,15 @@ describe("caddy config patch", () => {
     expect(routes).toHaveLength(3);
     expect(routes.find((r) => r.mystery === true)).toBeTruthy();
     expect(routes.some((r) => r["@id"] === "site_a")).toBe(true);
-    expect(routes.some((r) => r["@id"] === "site_a__force_ssl")).toBe(true);
+    const forceSsl = routes.find((r) => r["@id"] === "site_a__force_ssl");
+    expect(forceSsl).toBeTruthy();
+    expect(forceSsl?.match).toEqual([
+      {
+        host: ["a.example.com"],
+        protocol: "http",
+        not: [{ path: ["/.well-known/acme-challenge/*"] }],
+      },
+    ]);
   });
 
   it("hides __force_ssl helpers from site summaries", () => {

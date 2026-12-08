@@ -156,10 +156,17 @@ export function upsertHostRoute(
 
   // Explicit HTTP→HTTPS redirect when force SSL is on (used when server has
   // disable_redirects because some other host needs HTTP without redirect).
+  // Exclude ACME HTTP-01 paths — redirecting them breaks certificate issuance.
   if (site.sslEnabled !== false && site.forceSsl !== false) {
     routes.unshift({
       "@id": `${site.id}__force_ssl`,
-      match: [{ host: [site.hostname], protocol: "http" }],
+      match: [
+        {
+          host: [site.hostname],
+          protocol: "http",
+          not: [{ path: ["/.well-known/acme-challenge/*"] }],
+        },
+      ],
       handle: [
         {
           handler: "static_response",

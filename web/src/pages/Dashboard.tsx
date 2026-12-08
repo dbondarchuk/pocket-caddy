@@ -73,14 +73,19 @@ export function DashboardPage() {
       <div className="stagger grid gap-4 md:grid-cols-3">
         <Card interactive>
           <CardBody>
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 items-center justify-center rounded-lg bg-secondary">
+            <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary">
                   <Server className="size-4" />
                 </div>
-                <div className="text-sm text-muted-foreground">Caddy</div>
+                <div className="truncate text-sm text-muted-foreground">
+                  Caddy
+                </div>
               </div>
-              <Badge tone={data.caddy.connected ? "success" : "danger"}>
+              <Badge
+                className="shrink-0"
+                tone={data.caddy.connected ? "success" : "danger"}
+              >
                 {data.caddy.connected ? "Connected" : "Offline"}
               </Badge>
             </div>

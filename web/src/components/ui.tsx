@@ -119,7 +119,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-border text-card-foreground",
+        "overflow-hidden rounded-xl border border-border text-card-foreground",
         interactive ? "depth-card" : "glass",
         className,
       )}
@@ -180,18 +180,21 @@ export function CardBody({
 export function Badge({
   children,
   tone = "neutral",
+  className,
 }: {
   children: ReactNode;
   tone?: "neutral" | "success" | "warning" | "danger";
+  className?: string;
 }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+        "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
         tone === "neutral" && "bg-secondary text-secondary-foreground",
         tone === "success" && "bg-success/15 text-success",
         tone === "warning" && "bg-warning/20 text-foreground",
         tone === "danger" && "bg-destructive/15 text-destructive",
+        className,
       )}
     >
       {children}
@@ -224,14 +227,16 @@ export function Alert({
 export function Field({
   label,
   children,
+  className,
   hint,
 }: {
   label: string;
   children: ReactNode;
+  className?: string;
   hint?: ReactNode;
 }) {
   return (
-    <div className="mb-4">
+    <div className={cn("mb-4", className)}>
       <Label>{label}</Label>
       {children}
       {hint ? (
