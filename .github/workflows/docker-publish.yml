@@ -31,11 +31,12 @@ jobs:
         run: corepack enable && corepack prepare yarn@1.22.19 --activate
 
       # macOS lockfiles omit other-OS optional natives (npm/cli#4828).
-      # Install Linux bindings needed by Rollup, Lightning CSS, and Tailwind.
+      # Install Linux bindings needed by esbuild, Rollup, Lightning CSS, and Tailwind.
       - name: Install
         run: |
           yarn install --frozen-lockfile
           yarn add --ignore-workspace-root-check --no-lockfile \
+            @esbuild/linux-x64 \
             @rollup/rollup-linux-x64-gnu \
             lightningcss-linux-x64-gnu \
             @tailwindcss/oxide-linux-x64-gnu

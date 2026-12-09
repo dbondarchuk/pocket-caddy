@@ -13,6 +13,7 @@ COPY packages/eslint-config/package.json ./packages/eslint-config/
 # Alpine is musl — install linux-*-musl natives (mac lockfiles omit them).
 RUN yarn install --frozen-lockfile \
   && yarn add --ignore-workspace-root-check --no-lockfile \
+    @esbuild/linux-x64 \
     @rollup/rollup-linux-x64-musl \
     lightningcss-linux-x64-musl \
     @tailwindcss/oxide-linux-x64-musl
@@ -28,7 +29,19 @@ COPY --from=deps /app/yarn.lock ./yarn.lock
 COPY . .
 RUN yarn workspace @pocket-caddy/web build \
   && yarn workspace @pocket-caddy/server build \
-  && node scripts/prune-server-prod-modules.mjs
+  && mkdir -p /runtime/node_modules \
+  && cp -a node_modules/better-sqlite3 node_modules/bindings node_modules/file-uri-to-path /runtime/node_modules/ \
+  && rm -rf \
+    /runtime/node_modules/better-sqlite3/deps \
+    /runtime/node_modules/better-sqlite3/src \
+    /runtime/node_modules/better-sqlite3/build/Release/obj \
+    /runtime/node_modules/better-sqlite3/build/Release/obj.target \
+    /runtime/node_modules/better-sqlite3/build/deps \
+  && rm -f \
+    /runtime/node_modules/better-sqlite3/build/Release/sqlite3.a \
+    /runtime/node_modules/better-sqlite3/build/Release/test_extension.node \
+    /runtime/node_modules/better-sqlite3/binding.gyp \
+  && test -f /runtime/node_modules/better-sqlite3/build/Release/better_sqlite3.node
 
 FROM node:22-alpine AS runner
 # Base image already has user `node` (uid/gid 1000) — reuse it for bind mounts.
@@ -36,6 +49,7 @@ RUN apk add --no-cache tini
 WORKDIR /app
 
 ENV NODE_ENV=production \
+    NODE_OPTIONS=--enable-source-maps \
     APP_ADDR=:8080 \
     APP_DATA_DIR=/data \
     TZ=UTC
@@ -45,7 +59,7 @@ ENV NODE_ENV=production \
 COPY --chown=node:node --from=build /app/package.json ./
 COPY --chown=node:node --from=build /app/server/package.json ./server/
 COPY --chown=node:node --from=build /app/server/dist ./server/dist
-COPY --chown=node:node --from=build /app/node_modules ./node_modules
+COPY --chown=node:node --from=build /runtime/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/web/dist ./web/dist
 COPY --chown=node:node --from=build /app/migrations ./migrations
 

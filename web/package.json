@@ -14,6 +14,7 @@
     "translate": "node src/i18n/scripts/translate-missing-locale-keys.js"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
     "@monaco-editor/react": "^4.7.0",
     "clsx": "^2.1.1",
     "i18next": "^27.2.11",

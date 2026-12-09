@@ -13,9 +13,10 @@ export function runMigrations(sqlite: Database.Database) {
     );
   `);
 
-  // Prefer compiled-relative migrations, then repo-root migrations.
+  // Source is server/src/db, the esbuild bundle is server/dist/index.js.
   const candidates = [
     path.resolve(__dirname, "../../../migrations"),
+    path.resolve(__dirname, "../../migrations"),
     path.resolve(process.cwd(), "migrations"),
     path.resolve(process.cwd(), "../migrations"),
   ];
@@ -150,7 +151,11 @@ function applyBootstrapSchema(sqlite: Database.Database) {
   sqlite.prepare("INSERT INTO schema_migrations (id) VALUES (?)").run(id);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
+if (
+  invokedPath === fileURLToPath(import.meta.url) &&
+  path.basename(invokedPath).startsWith("migrate.")
+) {
   const { loadEnv } = await import("../config/env.js");
   const { createDb } = await import("./client.js");
   const env = loadEnv();
