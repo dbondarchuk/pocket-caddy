@@ -134,6 +134,7 @@ function applyBootstrapSchema(sqlite: Database.Database) {
       hsts INTEGER NOT NULL DEFAULT 0,
       root_redirect TEXT NOT NULL DEFAULT '',
       custom_headers_json TEXT NOT NULL DEFAULT '[]',
+      header_debug_enabled INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
     );
     CREATE TABLE IF NOT EXISTS dns_providers (

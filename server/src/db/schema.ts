@@ -111,6 +111,10 @@ export const sitesMeta = sqliteTable("sites_meta", {
   rootRedirect: text("root_redirect").notNull().default(""),
   /** Upstream request headers: [{ name, value }] — values may use Caddy placeholders */
   customHeadersJson: text("custom_headers_json").notNull().default("[]"),
+  /** Opt-in /.pocket-caddy/headers dump (forward auth only; always behind authorize) */
+  headerDebugEnabled: integer("header_debug_enabled", { mode: "boolean" })
+    .notNull()
+    .default(false),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),

@@ -212,7 +212,7 @@ export function compactHeaderPairs(values: HeaderPair[]): HeaderPair[] {
 
 /**
  * Forward-auth identity headers (Pocket ID claims → upstream).
- * Groups come from Pocket ID `groups` (userinfo), not caddy-security roles.
+ * Groups map to portal `roles` after caddy-security extracts IdP groups.
  */
 export const FORWARD_AUTH_CLAIM_HEADERS: HeaderPair[] = [
   { name: "X-Forwarded-User", value: "{http.auth.user.username}" },

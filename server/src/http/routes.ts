@@ -1447,6 +1447,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           )
           .optional()
           .default([]),
+        headerDebugEnabled: z.boolean().optional().default(false),
         certMode: certModeSchema.optional(),
         certSubjects: z.array(z.string()).optional(),
         dnsProviderId: z.string().optional(),
@@ -1602,6 +1603,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
             }),
           )
           .optional(),
+        headerDebugEnabled: z.boolean().optional(),
         certMode: certModeSchema.optional(),
         certSubjects: z.array(z.string()).optional(),
         dnsProviderId: z.string().optional(),

@@ -6,6 +6,9 @@ export type ProtectMode = "all" | "include" | "exclude";
 /** Upstream request header (value may include Caddy placeholders). */
 export type CustomHeader = { name: string; value: string };
 
+/** Auth-gated JSON dump of proxied identity headers (opt-in per site). */
+export const HEADER_DEBUG_PATH = "/.pocket-caddy/headers";
+
 /**
  * Forward-auth identity headers for upstream apps (Frigate, etc.).
  * Values are `{http.auth.user.*}` placeholders in the UI; for forward auth we
@@ -44,9 +47,11 @@ function claimFieldFromPlaceholder(value: string): string | null {
     name: "name",
     sub: "sub",
     id: "sub",
-    // Pocket ID group names from userinfo (JSON array → comma-separated header)
-    groups: "userinfo|groups",
-    roles: "userinfo|groups",
+    // go-authcrunch extracts IdP `groups` from userinfo into portal `roles`
+    // (and deletes userinfo.groups). Inject roles so Frigate / Homarr / etc.
+    // get a comma-separated membership list. Includes authp/* portal roles.
+    groups: "roles",
+    roles: "roles",
     // Pocket ID username via userinfo
     username: "userinfo|preferred_username",
     preferred_username: "userinfo|preferred_username",
@@ -94,6 +99,11 @@ export type ForwardAuthSiteInput = {
   customHeaders?: CustomHeader[];
   /** Optional post-login / portal home path (e.g. /admin) */
   rootRedirect?: string;
+  /**
+   * When true, expose HEADER_DEBUG_PATH after authorization so an authenticated
+   * visitor can see claim/proxy headers Caddy would send upstream.
+   */
+  headerDebugEnabled?: boolean;
 };
 
 /**
@@ -217,6 +227,13 @@ export function buildForwardAuthHandlers(input: ForwardAuthSiteInput): {
   };
 
   const authMatcher = pathMatchers(input.protectMode, input.pathPatterns);
+  const debugRoutes = input.headerDebugEnabled
+    ? buildHeaderDebugRoutes({
+        policy,
+        claimInjections,
+        proxyHeaders,
+      })
+    : [];
 
   const routeHandlers: unknown[] = [
     {
@@ -233,6 +250,8 @@ export function buildForwardAuthHandlers(input: ForwardAuthSiteInput): {
             },
           ],
         },
+        // Always before proxy routes so include/exclude modes cannot bypass auth.
+        ...debugRoutes,
         ...buildAuthorizedProxyRoutes({
           authMatcher,
           policy,
@@ -244,6 +263,85 @@ export function buildForwardAuthHandlers(input: ForwardAuthSiteInput): {
   ];
 
   return { globalSecurity, routeHandlers, jwtKey };
+}
+
+/**
+ * Auth-gated header dump. Claim injections run in authorize; static/proxy
+ * headers are applied with a headers handler so the JSON matches upstream.
+ */
+export function buildHeaderDebugRoutes(opts: {
+  policy: string;
+  claimInjections: Array<{ header: string; field: string }>;
+  proxyHeaders: CustomHeader[];
+}): unknown[] {
+  const headerNames = [
+    ...opts.claimInjections.map((c) => c.header),
+    ...opts.proxyHeaders.map((h) => h.name),
+  ];
+
+  const uniqueNames = [
+    ...new Set(headerNames.map((n) => n.trim()).filter((n) => Boolean(n))),
+  ];
+
+  const headersObject = uniqueNames.length
+    ? uniqueNames
+        .map(
+          (name) =>
+            `    ${JSON.stringify(name)}: "{http.request.header.${name}}"`,
+        )
+        .join(",\n")
+    : "";
+
+  const body = `{
+  "ok": true,
+  "path": ${JSON.stringify(HEADER_DEBUG_PATH)},
+  "note": "Headers after forward-auth. Empty string means unset. Turn this off when finished debugging.",
+  "headers": {${headersObject ? `\n${headersObject}\n  ` : ""}},
+  "auth": {
+    "email": "{http.auth.user.email}",
+    "username": "{http.auth.user.username}",
+    "name": "{http.auth.user.name}",
+    "roles": "{http.auth.user.roles}"
+  }
+}
+`;
+
+  const handle: unknown[] = [
+    {
+      handler: "authorization",
+      gatekeeper_name: opts.policy,
+      route_matcher: "*",
+    },
+  ];
+
+  if (opts.proxyHeaders.length) {
+    const set: Record<string, string[]> = {};
+    for (const h of opts.proxyHeaders) {
+      set[h.name] = [h.value];
+    }
+
+    handle.push({
+      handler: "headers",
+      request: { set },
+    });
+  }
+
+  handle.push({
+    handler: "static_response",
+    status_code: 200,
+    headers: {
+      "Content-Type": ["application/json; charset=utf-8"],
+      "Cache-Control": ["no-store"],
+    },
+    body,
+  });
+
+  return [
+    {
+      match: [{ path: [HEADER_DEBUG_PATH] }],
+      handle,
+    },
+  ];
 }
 
 function buildAuthorizedProxyRoutes(opts: {

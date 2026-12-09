@@ -1,11 +1,5 @@
-import {
-  Alert,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Textarea,
-} from "@/components/ui";
+import { MonacoJsonEditor } from "@/components/MonacoJsonEditor";
+import { Alert, Button, Card, CardBody, CardHeader } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +12,11 @@ export function ConfigPage() {
   const [snapshots, setSnapshots] = useState<
     Array<{ id: number; label: string; createdAt: string }>
   >([]);
+
+  function clearFeedback() {
+    setError(null);
+    setMessage(null);
+  }
 
   async function load() {
     const data = await api<unknown>("/api/caddy/config");
@@ -50,13 +49,17 @@ export function ConfigPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => load().catch((e: Error) => setError(e.message))}
+                onClick={() => {
+                  clearFeedback();
+                  load().catch((e: Error) => setError(e.message));
+                }}
               >
                 {t("common.reload")}
               </Button>
               <Button
                 size="sm"
                 onClick={async () => {
+                  clearFeedback();
                   try {
                     const parsed = JSON.parse(config);
                     await api("/api/caddy/config", {
@@ -77,11 +80,7 @@ export function ConfigPage() {
           }
         />
         <CardBody>
-          <Textarea
-            className="min-h-[420px] font-mono text-xs"
-            value={config}
-            onChange={(e) => setConfig(e.target.value)}
-          />
+          <MonacoJsonEditor value={config} onChange={setConfig} height={420} />
         </CardBody>
       </Card>
 
@@ -120,14 +119,21 @@ export function ConfigPage() {
                       )
                         return;
 
-                      await api(`/api/snapshots/${s.id}/rollback`, {
-                        method: "POST",
-                        json: {},
-                      });
+                      clearFeedback();
+                      try {
+                        await api(`/api/snapshots/${s.id}/rollback`, {
+                          method: "POST",
+                          json: {},
+                        });
 
-                      setMessage(t("config.rolledBack", { label: `#${s.id}` }));
+                        setMessage(
+                          t("config.rolledBack", { label: `#${s.id}` }),
+                        );
 
-                      await load();
+                        await load();
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : String(e));
+                      }
                     }}
                   >
                     {t("config.rollback")}

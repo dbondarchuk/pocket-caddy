@@ -73,6 +73,7 @@ type SiteMeta = {
   hsts: boolean;
   rootRedirect?: string;
   customHeaders?: HeaderPair[];
+  headerDebugEnabled?: boolean;
 };
 
 type SiteDraft = {
@@ -94,6 +95,7 @@ type SiteDraft = {
   oidcCallbacks: string[];
   rootRedirect: string;
   customHeaders: HeaderPair[];
+  headerDebugEnabled: boolean;
   flags: SiteProxyFlags;
 };
 
@@ -134,6 +136,7 @@ function normalizeDraft(d: SiteDraft): string {
     oidcCallbacks: compactStringList(d.oidcCallbacks),
     rootRedirect: d.rootRedirect.trim(),
     customHeaders: compactHeaderPairs(d.customHeaders),
+    headerDebugEnabled: d.headerDebugEnabled,
     flags: d.flags,
   });
 }
@@ -163,6 +166,7 @@ function draftFromMeta(meta: SiteMeta): SiteDraft {
     customHeaders: meta.customHeaders?.length
       ? meta.customHeaders
       : [{ name: "", value: "" }],
+    headerDebugEnabled: Boolean(meta.headerDebugEnabled),
     flags: {
       enabled: meta.enabled !== false,
       sslEnabled: meta.sslEnabled !== false,
@@ -374,6 +378,10 @@ export function SiteEditPage() {
                     : undefined,
                 rootRedirect: draft.rootRedirect.trim(),
                 customHeaders: compactHeaderPairs(draft.customHeaders),
+                headerDebugEnabled:
+                  draft.authMode === "forward_auth"
+                    ? draft.headerDebugEnabled
+                    : false,
                 ...draft.flags,
               },
       });
@@ -699,6 +707,32 @@ export function SiteEditPage() {
                 </Button>
               </div>
             </Field>
+
+            {draft.authMode === "forward_auth" ? (
+              <div className="space-y-2">
+                <SwitchRow
+                  label={t("siteForm.headerDebug")}
+                  description={t("siteForm.headerDebugHint")}
+                  checked={draft.headerDebugEnabled}
+                  onChange={(headerDebugEnabled) =>
+                    patchDraft({ headerDebugEnabled })
+                  }
+                />
+                {draft.headerDebugEnabled && draft.hostname.trim() ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("siteForm.headerDebugLink")}{" "}
+                    <a
+                      className="font-mono text-foreground underline-offset-2 hover:underline"
+                      href={`https://${draft.hostname.trim()}/.pocket-caddy/headers`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {`https://${draft.hostname.trim()}/.pocket-caddy/headers`}
+                    </a>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </CardBody>
         </Card>
       ) : null}

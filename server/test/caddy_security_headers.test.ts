@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   AUTHENTIK_CLAIM_HEADERS,
   FORWARD_AUTH_CLAIM_HEADERS,
+  HEADER_DEBUG_PATH,
   buildForwardAuthHandlers,
+  buildHeaderDebugRoutes,
   buildRedirectHandlers,
   normalizeCustomHeaders,
   normalizeRedirectUrl,
@@ -24,11 +26,24 @@ describe("splitCustomHeaders", () => {
           header: "X-Forwarded-User",
           field: "userinfo|preferred_username",
         },
-        { header: "X-Forwarded-Groups", field: "userinfo|groups" },
+        { header: "X-Forwarded-Groups", field: "roles" },
         { header: "X-Forwarded-Email", field: "email" },
         { header: "X-Forwarded-Name", field: "name" },
       ]),
     );
+  });
+
+  it("maps Remote-Groups / Remote-User placeholders used by Frigate-style apps", () => {
+    const { claimInjections, proxyHeaders } = splitCustomHeaders([
+      { name: "Remote-User", value: "{http.auth.user.username}" },
+      { name: "Remote-Groups", value: "{http.auth.user.groups}" },
+    ]);
+
+    expect(proxyHeaders).toEqual([]);
+    expect(claimInjections).toEqual([
+      { header: "Remote-User", field: "userinfo|preferred_username" },
+      { header: "Remote-Groups", field: "roles" },
+    ]);
   });
 
   it("still maps legacy Authentik header placeholders to Pocket ID groups", () => {
@@ -40,7 +55,7 @@ describe("splitCustomHeaders", () => {
           header: "X-authentik-username",
           field: "userinfo|preferred_username",
         },
-        { header: "X-authentik-groups", field: "userinfo|groups" },
+        { header: "X-authentik-groups", field: "roles" },
         { header: "X-authentik-email", field: "email" },
       ]),
     );
@@ -208,8 +223,95 @@ describe("buildForwardAuthHandlers", () => {
           header: "X-Forwarded-User",
           field: "userinfo|preferred_username",
         },
-        { header: "X-Forwarded-Groups", field: "userinfo|groups" },
+        { header: "X-Forwarded-Groups", field: "roles" },
       ]),
     );
+  });
+
+  it("adds an auth-gated header debug route when enabled", () => {
+    const { routeHandlers } = buildForwardAuthHandlers({
+      siteId: "site_1",
+      hostname: "app.example.com",
+      upstream: "app:3000",
+      pocketIdIssuer: "https://id.example.com",
+      clientId: "cid",
+      clientSecret: "secret",
+      protectMode: "include",
+      pathPatterns: ["/admin/*"],
+      jwtKey: "test-jwt-key-0123456789abcdef",
+      customHeaders: [
+        { name: "Remote-User", value: "{http.auth.user.username}" },
+        { name: "Remote-Groups", value: "{http.auth.user.groups}" },
+      ],
+      headerDebugEnabled: true,
+    });
+
+    const sub = routeHandlers[0] as {
+      routes: Array<{
+        match?: Array<{ path?: string[] }>;
+        handle?: Array<{
+          handler?: string;
+          gatekeeper_name?: string;
+          body?: string;
+        }>;
+      }>;
+    };
+
+    const debug = sub.routes.find((r) =>
+      r.match?.[0]?.path?.includes(HEADER_DEBUG_PATH),
+    );
+
+    expect(debug).toBeTruthy();
+    expect(debug?.handle?.[0]).toMatchObject({
+      handler: "authorization",
+      gatekeeper_name: "policy_site_1",
+    });
+
+    expect(debug?.handle?.at(-1)?.handler).toBe("static_response");
+    expect(debug?.handle?.at(-1)?.body).toContain("Remote-Groups");
+    expect(debug?.handle?.at(-1)?.body).toContain(
+      "{http.request.header.Remote-Groups}",
+    );
+  });
+
+  it("omits the header debug route when disabled", () => {
+    const { routeHandlers } = buildForwardAuthHandlers({
+      siteId: "site_1",
+      hostname: "app.example.com",
+      upstream: "app:3000",
+      pocketIdIssuer: "https://id.example.com",
+      clientId: "cid",
+      clientSecret: "secret",
+      protectMode: "all",
+      pathPatterns: [],
+      jwtKey: "test-jwt-key-0123456789abcdef",
+      headerDebugEnabled: false,
+    });
+
+    const sub = routeHandlers[0] as {
+      routes: Array<{ match?: Array<{ path?: string[] }> }>;
+    };
+
+    expect(
+      sub.routes.some((r) => r.match?.[0]?.path?.includes(HEADER_DEBUG_PATH)),
+    ).toBe(false);
+  });
+
+  it("buildHeaderDebugRoutes always authorizes before responding", () => {
+    const routes = buildHeaderDebugRoutes({
+      policy: "policy_x",
+      claimInjections: [{ header: "Remote-User", field: "roles" }],
+      proxyHeaders: [{ name: "X-Static", value: "1" }],
+    });
+
+    expect(routes[0]).toMatchObject({
+      match: [{ path: [HEADER_DEBUG_PATH] }],
+    });
+
+    expect(
+      (routes[0] as { handle: Array<{ handler: string }> }).handle.map(
+        (h) => h.handler,
+      ),
+    ).toEqual(["authorization", "headers", "static_response"]);
   });
 });

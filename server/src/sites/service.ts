@@ -79,6 +79,8 @@ export type CreateSiteInput = {
   rootRedirect?: string;
   /** Upstream request headers (values may use Caddy placeholders). */
   customHeaders?: CustomHeader[];
+  /** Opt-in auth-gated header dump at /.pocket-caddy/headers (forward auth). */
+  headerDebugEnabled?: boolean;
   /** How TLS is obtained / reused for this hostname */
   certMode?: CertMode;
   /** Subjects for a chosen existing TLS automation policy */
@@ -109,6 +111,7 @@ export type UpdateSiteInput = {
   rotateClientSecret?: boolean;
   rootRedirect?: string;
   customHeaders?: CustomHeader[];
+  headerDebugEnabled?: boolean;
   certMode?: CertMode;
   certSubjects?: string[];
   dnsProvider?: Record<string, unknown> | null;
@@ -141,6 +144,7 @@ export type SiteMetaView = {
   hsts: boolean;
   rootRedirect: string;
   customHeaders: CustomHeader[];
+  headerDebugEnabled: boolean;
   /** forward_auth without a linked Pocket ID OIDC client */
   needsOidcProvisioning: boolean;
   updatedAt: Date | null;
@@ -244,6 +248,10 @@ export class SitesService {
       hsts: bool(r.hsts, false),
       rootRedirect: r.rootRedirect || "",
       customHeaders: parseCustomHeadersJson(r.customHeadersJson),
+      headerDebugEnabled: bool(
+        (r as { headerDebugEnabled?: boolean }).headerDebugEnabled,
+        false,
+      ),
       needsOidcProvisioning: authMode === "forward_auth" && !r.pocketIdClientId,
       updatedAt: r.updatedAt,
     };
@@ -314,6 +322,11 @@ export class SitesService {
 
     const authMode: AuthMode =
       kind === "redirect" ? "none" : (input.authMode ?? "none");
+
+    const headerDebugEnabled =
+      kind === "proxy" &&
+      authMode === "forward_auth" &&
+      Boolean(input.headerDebugEnabled);
 
     const upstream = kind === "redirect" ? "" : (input.upstream ?? "").trim();
 
@@ -436,6 +449,7 @@ export class SitesService {
           pathPatterns: input.pathPatterns ?? [],
           customHeaders,
           rootRedirect,
+          headerDebugEnabled,
         });
 
         handlers = withRootRedirect(built.routeHandlers, rootRedirect);
@@ -484,6 +498,7 @@ export class SitesService {
           caddyRouteId: siteId,
           rootRedirect,
           customHeaders,
+          headerDebugEnabled,
           certMode: certApplied.certMode,
           certSubjects: certApplied.certSubjects,
           ...flags,
@@ -549,6 +564,7 @@ export class SitesService {
       caddyRouteId: siteId,
       rootRedirect,
       customHeaders,
+      headerDebugEnabled,
       ...flags,
     });
 
@@ -996,6 +1012,13 @@ export class SitesService {
           ? normalizeCustomHeaders(opts.input.customHeaders)
           : normalizeCustomHeaders(existing.customHeaders);
 
+    const headerDebugEnabled =
+      kind === "proxy" &&
+      authMode === "forward_auth" &&
+      (opts.input.headerDebugEnabled !== undefined
+        ? Boolean(opts.input.headerDebugEnabled)
+        : existing.headerDebugEnabled);
+
     const redirectUrl =
       kind === "redirect"
         ? normalizeRedirectUrl(
@@ -1125,6 +1148,7 @@ export class SitesService {
         pathPatterns,
         customHeaders,
         rootRedirect,
+        headerDebugEnabled,
       });
 
       handlers = built.routeHandlers;
@@ -1296,6 +1320,7 @@ export class SitesService {
       caddyRouteId: existing.caddyRouteId || existing.id,
       rootRedirect,
       customHeaders,
+      headerDebugEnabled,
       certMode,
       certSubjects,
       ...flags,
@@ -1554,6 +1579,7 @@ export class SitesService {
     hsts: boolean;
     rootRedirect?: string;
     customHeaders?: CustomHeader[];
+    headerDebugEnabled?: boolean;
   }) {
     const name = (meta.name ?? "").trim();
     const iconUrl = (meta.iconUrl ?? "").trim();
@@ -1572,6 +1598,11 @@ export class SitesService {
 
     const rootRedirect = normalizeRootRedirect(meta.rootRedirect);
     const customHeaders = normalizeCustomHeaders(meta.customHeaders);
+    const headerDebugEnabled =
+      kind === "proxy" &&
+      meta.authMode === "forward_auth" &&
+      Boolean(meta.headerDebugEnabled);
+
     const certMode: CertMode =
       meta.certMode && isCertMode(meta.certMode) ? meta.certMode : "new_host";
 
@@ -1609,6 +1640,7 @@ export class SitesService {
         hsts: meta.hsts,
         rootRedirect,
         customHeadersJson: JSON.stringify(customHeaders),
+        headerDebugEnabled,
         updatedAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -1638,6 +1670,7 @@ export class SitesService {
           hsts: meta.hsts,
           rootRedirect,
           customHeadersJson: JSON.stringify(customHeaders),
+          headerDebugEnabled,
           updatedAt: new Date(),
         },
       })

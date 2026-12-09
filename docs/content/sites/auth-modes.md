@@ -60,7 +60,9 @@ If a Pocket ID client is already linked, the form shows that and lets you update
 
 ## Forward auth via caddy-security + Pocket ID
 
-Use when the upstream has **no** usable OIDC, or you want Caddy to require login before any request hits the app. Visitors hit Pocket ID through caddy-security; after login, Caddy proxies to the upstream. Combine with **Add forwarded identity headers** under Advanced so the app sees username / groups / email / name.
+Use when the upstream has **no** usable OIDC, or you want Caddy to require login before any request hits the app. Visitors hit Pocket ID through caddy-security; after login, Caddy proxies to the upstream. Combine with **Add forwarded identity headers** under Advanced so the app sees username / groups / email / name. For header-auth apps (Frigate, Homarr, and so on), add `Remote-User` → `{http.auth.user.username}` and `Remote-Groups` → `{http.auth.user.groups}`; ensure a Pocket ID group exists whose **name** is what the app checks (for example `admin`).
+
+To verify what Caddy actually sends, enable **Header debug endpoint** under Advanced (forward auth only). Then open `https://<hostname>/.pocket-caddy/headers` while logged in — the path always runs through authorization. Turn it off when finished.
 
 ![Forward auth with OIDC client, protect mode, and path patterns](/img/sites/forward-auth.png)
 

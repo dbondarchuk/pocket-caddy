@@ -78,6 +78,10 @@ On create, open **Advanced**. On edit, **Advanced** is its own card. Redirect si
 | `X-Forwarded-Email` | `{http.auth.user.email}` |
 | `X-Forwarded-Name` | `{http.auth.user.name}` |
 
+Apps like Frigate often want `Remote-User` / `Remote-Groups` with the same placeholders. Groups are injected from the portal **roles** claim (Pocket ID `groups` are promoted there by caddy-security), comma-separated. The Pocket ID group **name** must match what the app expects (for example a group named `admin`, not only “Admin Privileges” on the user).
+
+**Header debug endpoint** (forward auth, Advanced): when enabled, `https://<hostname>/.pocket-caddy/headers` returns JSON of identity headers after login. Unauthenticated visitors are redirected to sign in. Disable when done.
+
 NPM import can also attach these when Authentik forward-auth hosts are mapped - see **[Import from NPM](/docs/sites/importing)**.
 
 ### Authentication (proxy only)

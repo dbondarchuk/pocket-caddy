@@ -14,9 +14,11 @@
     "translate": "node src/i18n/scripts/translate-missing-locale-keys.js"
   },
   "dependencies": {
+    "@monaco-editor/react": "^4.7.0",
     "clsx": "^2.1.1",
     "i18next": "^27.2.11",
     "lucide-react": "^1.88.0",
+    "monaco-editor": "^0.58.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-i18next": "^18.0.3",
