@@ -46,7 +46,7 @@ Target for docs/testing: **Caddy 2.9.x** (Remote Admin fields can change).
 
 ## Quick start (Docker)
 
-Image: `ghcr.io/dbondarchuk/pocket-caddy` (tags: `latest`, `main`, semver, `sha-…`).
+Image: `ghcr.io/dbondarchuk/pocket-caddy` (tags: `latest`, `main`, semver, `sha-…`). Each tag is a manifest for `linux/amd64` and `linux/arm64`; `docker pull` and Compose pick the one that matches the machine.
 
 ```bash
 cp .env.example .env

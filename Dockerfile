@@ -10,13 +10,21 @@ COPY server/package.json ./server/
 COPY web/package.json ./web/
 COPY mocks/package.json ./mocks/
 COPY packages/eslint-config/package.json ./packages/eslint-config/
+# BuildKit sets this to amd64 or arm64. npm packages say x64, not amd64.
+ARG TARGETARCH
 # Alpine is musl — install linux-*-musl natives (mac lockfiles omit them).
-RUN yarn install --frozen-lockfile \
+RUN set -eu; \
+  case "$TARGETARCH" in \
+    amd64) cpu=x64 ;; \
+    arm64) cpu=arm64 ;; \
+    *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
+  esac; \
+  yarn install --frozen-lockfile \
   && yarn add --ignore-workspace-root-check --no-lockfile \
-    @esbuild/linux-x64 \
-    @rollup/rollup-linux-x64-musl \
-    lightningcss-linux-x64-musl \
-    @tailwindcss/oxide-linux-x64-musl
+    "@esbuild/linux-${cpu}" \
+    "@rollup/rollup-linux-${cpu}-musl" \
+    "lightningcss-linux-${cpu}-musl" \
+    "@tailwindcss/oxide-linux-${cpu}-musl"
 
 FROM node:22-alpine AS build
 RUN apk add --no-cache python3 make g++ \

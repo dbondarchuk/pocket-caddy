@@ -81,6 +81,9 @@ jobs:
           base="${REGISTRY}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')"
           echo "name=${base}${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -116,7 +119,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.id }}
           cache-to: type=gha,mode=max,scope=${{ matrix.id }}
-          platforms: linux/amd64
+          # One manifest list. Docker pulls whichever platform matches the host.
+          platforms: linux/amd64,linux/arm64
 
   # Redeploy docs on Portainer after Test + both image publishes succeed.
   # Secrets: DOCS_PORTAINER_URL, DOCS_PORTAINER_TOKEN
