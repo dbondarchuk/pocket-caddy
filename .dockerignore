@@ -1,0 +1,24 @@
+# Host installs are the wrong libc/arch and would overwrite the
+# modules compiled inside the image.
+**/node_modules
+
+# Built inside the image.
+dist
+**/dist
+**/.vite
+
+# Not needed to compile the server or the web bundle.
+.git
+.github
+docs
+coverage
+.husky
+.cursor
+data
+**/.DS_Store
+*.log
+**/.env
+**/.env.*
+!**/.env.example
+*.db
+*.db-*

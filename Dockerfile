@@ -27,7 +27,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/yarn.lock ./yarn.lock
 COPY . .
 RUN yarn workspace @pocket-caddy/web build \
-  && yarn workspace @pocket-caddy/server build
+  && yarn workspace @pocket-caddy/server build \
+  && node scripts/prune-server-prod-modules.mjs
 
 FROM node:22-alpine AS runner
 # Base image already has user `node` (uid/gid 1000) — reuse it for bind mounts.
@@ -39,16 +40,18 @@ ENV NODE_ENV=production \
     APP_DATA_DIR=/data \
     TZ=UTC
 
-COPY --from=build /app/package.json ./
-COPY --from=build /app/server/package.json ./server/
-COPY --from=build /app/server/dist ./server/dist
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/web/dist ./web/dist
-COPY --from=build /app/migrations ./migrations
+# --chown on COPY so ownership is set in this layer. A later `chown -R /app`
+# would copy every file into a second layer and roughly double the image.
+COPY --chown=node:node --from=build /app/package.json ./
+COPY --chown=node:node --from=build /app/server/package.json ./server/
+COPY --chown=node:node --from=build /app/server/dist ./server/dist
+COPY --chown=node:node --from=build /app/node_modules ./node_modules
+COPY --chown=node:node --from=build /app/web/dist ./web/dist
+COPY --chown=node:node --from=build /app/migrations ./migrations
 
 # /data is the SQLite + backups dir. Bind-mount any host path over it
 # (compose: ${DATA_DIR}:/data). VOLUME only documents the mount point.
-RUN mkdir -p /data && chown -R node:node /data /app
+RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]
 EXPOSE 8080
