@@ -50,10 +50,15 @@ jobs:
       - name: Build
         run: yarn build
 
+  # Native multi-arch: each platform builds on its own runner (no QEMU).
+  # Digests are pushed per-arch, then merged into one manifest list.
+  # App: amd64 + arm64. Docs: amd64 only. PRs: amd64 only (no push).
   docker:
-    name: Build and publish (${{ matrix.id }})
+    name: Build (${{ matrix.id }} / ${{ matrix.platform }})
     needs: test
-    runs-on: ubuntu-latest
+    # PRs only verify amd64; arm64 runs on push/tag/dispatch.
+    if: github.event_name != 'pull_request' || matrix.platform == 'linux/amd64'
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -67,22 +72,34 @@ jobs:
             context: .
             file: ./Dockerfile
             suffix: ""
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - id: app
+            context: .
+            file: ./Dockerfile
+            suffix: ""
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
           - id: docs
             context: ./docs
             file: ./docs/Dockerfile
             suffix: "-docs"
+            platform: linux/amd64
+            runner: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Prepare
+        run: |
+          platform=${{ matrix.platform }}
+          echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
 
       - name: Set image name (lowercase)
         id: image
         run: |
           base="${REGISTRY}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')"
           echo "name=${base}${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -108,26 +125,120 @@ jobs:
             type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Build and push
+      # PRs: amd64 build only (no push / digest).
+      - name: Build
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=${{ matrix.id }}-${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.id }}-${{ env.PLATFORM_PAIR }}
+          push: false
+
+      # Publish: push by digest; tags are applied when manifests are merged.
+      - name: Build and push by digest
+        if: github.event_name != 'pull_request'
         id: build
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.id }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.id }}
-          # One manifest list. Docker pulls whichever platform matches the host.
-          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha,scope=${{ matrix.id }}-${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.id }}-${{ env.PLATFORM_PAIR }}
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
 
-  # Redeploy docs on Portainer after Test + both image publishes succeed.
+      - name: Export digest
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.id }}-${{ env.PLATFORM_PAIR }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: Merge manifests (${{ matrix.id }})
+    needs: docker
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: app
+            suffix: ""
+          - id: docs
+            suffix: "-docs"
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digests-${{ matrix.id }}-*
+          merge-multiple: true
+
+      - name: Set image name (lowercase)
+        id: image
+        run: |
+          base="${REGISTRY}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')"
+          echo "name=${base}${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Create manifest list and push
+        working-directory: /tmp/digests
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '${{ steps.image.outputs.name }}@sha256:%s ' *)
+
+      - name: Inspect image
+        run: |
+          docker buildx imagetools inspect \
+            ${{ steps.image.outputs.name }}:${{ steps.meta.outputs.version }}
+
+  # Redeploy docs on Portainer after Test + multi-arch publish succeed.
   # Secrets: DOCS_PORTAINER_URL, DOCS_PORTAINER_TOKEN
   # Optional secrets/vars: DOCS_PORTAINER_ENDPOINT, DOCS_PORTAINER_STACK_NAME (default pocket-caddy-docs)
   deploy-docs:
     name: Deploy docs (Portainer)
-    needs: [test, docker]
+    needs: [test, merge]
     if: >
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
