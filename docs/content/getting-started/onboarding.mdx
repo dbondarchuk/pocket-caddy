@@ -97,6 +97,14 @@ Or:
 
 ## Connect Pocket ID
 
+Pocket-Caddy works with Pocket ID **v3** and **v2**. Use the instance URL and an admin API key. The app detects which admin API that server exposes. You do not pick a version in the UI.
+
+- **v3** admin calls live under `/api/admin` (clients, groups, logo search). Updates send only the fields that change. Public logos are at `/api/clients/{id}/logo`.
+- **v2** keeps `/api/oidc/clients`, `/api/user-groups`, and `/api/oidc/logo-presets`.
+- Sign-in URLs such as `/.well-known/openid-configuration` and `/api/oidc/token` are the same on both.
+
+On v3, Pocket ID refuses plain `http://` callback URLs except for localhost. Serve those apps over HTTPS, or set `ALLOW_INSECURE_CALLBACK_URLS=true` on Pocket ID.
+
 1. Open the **Pocket ID** step.
 2. Connect an existing instance with URL + API key, or follow the prompts to provision a reverse proxy for a new install.
 3. Do **not** put forward auth in front of Pocket ID itself.

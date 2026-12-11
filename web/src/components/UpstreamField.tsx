@@ -37,7 +37,7 @@ export function UpstreamField({
     <Field label={resolvedLabel} hint={resolvedHint}>
       <div className="flex h-10 min-w-0 overflow-hidden rounded-lg border border-input bg-background/70 focus-within:ring-2 focus-within:ring-ring/40">
         <select
-          className="h-full w-[5.25rem] shrink-0 cursor-pointer border-0 border-r border-input bg-transparent px-2.5 text-sm outline-none"
+          className="h-full w-21 shrink-0 cursor-pointer border-0 border-r border-input bg-transparent px-2.5 text-sm outline-none"
           value={parsed.scheme}
           onChange={(e) => setScheme(e.target.value as UpstreamScheme)}
           aria-label={t("upstream.schemeAria")}

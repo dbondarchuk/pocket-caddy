@@ -66,7 +66,7 @@ export function DashboardPage() {
         action={
           <Link
             to="/sites"
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            className="inline-flex h-10.5 items-center gap-2 rounded-sm bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
           >
             {t("dashboard.manageSites")}
             <ArrowRight className="size-4" />
@@ -113,7 +113,7 @@ export function DashboardPage() {
                 {t("dashboard.sitesRoutes")}
               </div>
             </div>
-            <div className="text-3xl font-semibold tracking-tight">
+            <div className="font-display text-[34px] leading-10.5 font-normal tracking-[-0.02em]">
               {data.sites}
             </div>
             <div className="mt-1 text-xs text-muted-foreground">

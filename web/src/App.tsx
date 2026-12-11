@@ -27,7 +27,7 @@ function LoginScreen() {
         <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
           <KeyRound className="size-5" />
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="font-display text-[28px] leading-9 font-normal tracking-[-0.015em]">
           {t("login.title")}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -40,7 +40,7 @@ function LoginScreen() {
         >
           {t("login.cta")}
         </Button>
-        <div className="mx-auto mt-5 max-w-[11rem]">
+        <div className="mx-auto mt-5 max-w-44">
           <LanguageSelect compact />
         </div>
       </div>

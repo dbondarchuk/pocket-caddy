@@ -110,26 +110,51 @@ export function SiteIconPicker({
     };
   }, [open]);
 
-  // `.glass` cards use backdrop-filter (stacking context) and Card uses
-  // overflow-hidden, so lift this card and allow overflow while open or the
-  // absolute panel is clipped / paints under Site details.
+  // Card uses overflow-hidden, which clips this absolute panel. Lift each
+  // clipping ancestor while open so the panel can paint over the fields below.
+  // Stop at the page scroller so the layout itself stays clipped.
   useEffect(() => {
-    const card = rootRef.current?.closest(
-      ".glass, .depth-card",
-    ) as HTMLElement | null;
+    if (!open) return;
 
-    if (!card || !open) return;
+    const touched: {
+      el: HTMLElement;
+      overflow: string;
+      position: string;
+      zIndex: string;
+    }[] = [];
 
-    const prevPosition = card.style.position;
-    const prevZ = card.style.zIndex;
-    const prevOverflow = card.style.overflow;
-    card.style.position = "relative";
-    card.style.zIndex = "50";
-    card.style.overflow = "visible";
+    let node = rootRef.current?.parentElement ?? null;
+    while (node && node !== document.body) {
+      const style = getComputedStyle(node);
+      if (style.overflowY === "auto" || style.overflowY === "scroll") break;
+
+      const clips =
+        style.overflow === "hidden" ||
+        style.overflowX === "hidden" ||
+        style.overflowY === "hidden";
+
+      if (clips) {
+        touched.push({
+          el: node,
+          overflow: node.style.overflow,
+          position: node.style.position,
+          zIndex: node.style.zIndex,
+        });
+
+        node.style.overflow = "visible";
+        if (style.position === "static") node.style.position = "relative";
+        node.style.zIndex = "30";
+      }
+
+      node = node.parentElement;
+    }
+
     return () => {
-      card.style.position = prevPosition;
-      card.style.zIndex = prevZ;
-      card.style.overflow = prevOverflow;
+      for (const item of touched) {
+        item.el.style.overflow = item.overflow;
+        item.el.style.position = item.position;
+        item.el.style.zIndex = item.zIndex;
+      }
     };
   }, [open]);
 

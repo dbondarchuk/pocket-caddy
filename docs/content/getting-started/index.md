@@ -19,3 +19,4 @@ Pocket-Caddy is a self-hosted UI for Caddy Remote Admin. You run it next to (or 
 - Env vars **seed** SQLite only when a key was never saved. Values you set in the UI win on restart.
 - Caddy Remote Admin is experimental; target **Caddy 2.9.x** for docs and testing.
 - Keep **auth disabled** until Pocket ID login has been tested.
+- Pocket ID **v2 and v3** both work. Pocket-Caddy detects the admin API from the URL you save. See **[Onboarding](/docs/getting-started/onboarding)**.

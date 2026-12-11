@@ -98,7 +98,8 @@ When you first enable forward auth on a site that did not have it, the UI warns 
 
 ### Good to know
 
-- Forward auth needs a working Pocket ID URL reachable from Caddy and from browsers.
+- Forward auth needs a working Pocket ID URL reachable from Caddy and from browsers. Pocket-Caddy supports Pocket ID v2 and v3 and detects the admin API.
+- Pocket ID v3 rejects plain `http://` callback URLs except localhost. Use HTTPS, or set `ALLOW_INSECURE_CALLBACK_URLS=true` on Pocket ID.
 - After NPM import, Authentik-mapped hosts may already be `forward_auth` but still need OIDC provisioning - finish under **Manage** or re-import with auto-provision.
 - Never put forward auth in front of the Pocket ID hostname.
 

@@ -40,7 +40,7 @@ To build locally instead of pulling GHCR:
 | `POCKET_CADDY_SECRET_KEY` | Encrypts secrets at rest (min 16 chars) |
 | `POCKET_CADDY_DOMAIN` | Public URL of Pocket-Caddy (OIDC callbacks) |
 | `CADDY_ADMIN_URL` / certs | Initial Remote Admin mTLS (seed only) |
-| `POCKET_ID_URL` / `POCKET_ID_API_KEY` | Initial Pocket ID (seed only) |
+| `POCKET_ID_URL` / `POCKET_ID_API_KEY` | Initial Pocket ID (seed only). v2 and v3 both work; the admin API is detected from the URL. |
 | `POCKET_CADDY_AUTH_ENABLED` | Initial app auth policy (seed only) |
 | `ACME_EMAIL` | Let's Encrypt contact (seed only) |
 | `SETUP_ALLOWED_CIDRS` / `SETUP_SECRET` | Limits anonymous setup |

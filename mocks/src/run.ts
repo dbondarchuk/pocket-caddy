@@ -92,11 +92,15 @@ async function main(): Promise<void> {
   let pocketDb: string | undefined;
 
   if (target === "pocketid" || target === "both") {
+    const pocketApiVersion =
+      process.env.MOCK_POCKETID_API === "v2" ? "v2" : "v3";
+
     const mock = await startPocketIdMockServer({
       dbPath: POCKETID_DB_PATH,
       host: process.env.MOCK_POCKETID_HOST || "127.0.0.1",
       port: envInt("MOCK_POCKETID_PORT", 9090),
       apiKey: pocketKey,
+      apiVersion: pocketApiVersion,
     });
 
     closers.push(mock.close);
@@ -106,6 +110,7 @@ async function main(): Promise<void> {
     console.log(`Pocket ID mock     ${mock.url}`);
     console.log(`  SQLite           ${mock.dbPath}`);
     console.log(`  API key          ${mock.apiKey}`);
+    console.log(`  API              ${mock.apiVersion}`);
     console.log("");
   }
 

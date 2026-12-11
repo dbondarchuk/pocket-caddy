@@ -14,7 +14,7 @@ const features = [
   },
   {
     title: "Auth modes",
-    body: "Plain proxy, app OIDC, or forward auth with caddy-security and Pocket ID - include and exclude paths as needed.",
+    body: "Plain proxy, app OIDC, or forward auth with caddy-security and Pocket ID v2 or v3 - include and exclude paths as needed.",
     href: "/docs/sites/auth-modes",
   },
   {
@@ -77,8 +77,8 @@ export function HomePage() {
             <Image
               src="/img/landing/dashboard.png"
               alt="Pocket-Caddy dashboard showing Caddy connection status and sites"
-              width={1280}
-              height={720}
+              width={2504}
+              height={1105}
               priority
               sizes="(max-width: 1200px) 100vw, 72rem"
             />
@@ -89,7 +89,7 @@ export function HomePage() {
           <h2 id="what-heading">What you get</h2>
           <p className="section-lede">
             One UI for the Caddy Remote Admin API: sites, certificates, DNS
-            modules, config snapshots, and Pocket ID-backed forward auth.
+            modules, config snapshots, and Pocket ID v2 or v3 forward auth.
           </p>
           <div className="feature-grid">
             {features.map((feature) => (

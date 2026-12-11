@@ -15,11 +15,12 @@ npm run mocks:reset  # delete mocks/data/*.db (re-seed on next start)`} />
 | Mock | Default | Persistence |
 | --- | --- | --- |
 | Caddy Admin | `https://localhost:20221` | `mocks/data/caddy.db` + mTLS under `mocks/data/tls/` |
-| Pocket ID | `http://127.0.0.1:9090` (`dev-mock-key`) | `mocks/data/pocketid.db` |
+| Pocket ID | `http://127.0.0.1:9090` (`dev-mock-key`, v3 admin API) | `mocks/data/pocketid.db` |
 
 On start, `mocks/data/env.snippet` is written for `.env` / Setup. See [`mocks/README.md`](https://github.com/dbondarchuk/pocket-caddy/blob/main/mocks/README.md).
 
 ### Good to know
 
+- The Pocket ID mock serves the **v3** admin API (`/api/admin/clients`, `/api/admin/user-groups`). Set `MOCK_POCKETID_API=v2` to serve the v2 paths (`/api/oidc/clients`, `/api/user-groups`) instead.
 - Full OIDC login against a real IdP is not mocked - keep `POCKET_CADDY_AUTH_ENABLED=false` for UI and site flows.
 - `mocks:reset` does not touch Pocket-Caddy's own `./data` database.

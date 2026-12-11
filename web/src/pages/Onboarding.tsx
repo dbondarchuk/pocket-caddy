@@ -330,7 +330,7 @@ export function OnboardingPage() {
   return (
     <div className="space-y-6">
       <div className="animate-scale text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">
+        <h1 className="font-display text-[34px] leading-10.5 font-normal tracking-[-0.02em]">
           {t("onboarding.heroTitle")}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -341,11 +341,11 @@ export function OnboardingPage() {
       <div className="animate-fade relative">
         {/* Track through equal-column circle centers: 10% … 90% */}
         <div
-          className="pointer-events-none absolute top-[18px] right-[10%] left-[10%] h-px bg-border"
+          className="pointer-events-none absolute top-4.5 right-[10%] left-[10%] h-px bg-border"
           aria-hidden
         />
         <div
-          className="pointer-events-none absolute top-[18px] left-[10%] h-px bg-success/60 transition-[width] duration-[var(--dur-slow)]"
+          className="pointer-events-none absolute top-4.5 left-[10%] h-px bg-success/60 transition-[width] duration-(--dur-slow)"
           style={{
             width: `${(Math.max(stepIndex, 0) / (STEPS.length - 1)) * 80}%`,
           }}
@@ -361,7 +361,7 @@ export function OnboardingPage() {
                 <div
                   className={cn(
                     // Opaque bg so the progress track does not show through the circle.
-                    "relative z-10 flex size-9 items-center justify-center rounded-full border bg-background transition-colors duration-[var(--dur-slow)]",
+                    "relative z-10 flex size-9 items-center justify-center rounded-full border bg-background transition-colors duration-(--dur-slow)",
                     done && "border-success text-success",
                     active &&
                       "border-primary bg-primary text-primary-foreground shadow-sm",

@@ -8,7 +8,7 @@ Self-hosted control plane for **Caddy**: manage reverse-proxy sites, TLS (includ
 
 - **Sites** — create, edit, import; host → upstream reverse proxies with optional forward auth
 - **TLS** — ACME email + DNS-01 via configured providers (Cloudflare, Porkbun, Route53, DigitalOcean, Gandi, …)
-- **Auth** — plain proxy, app OIDC, or **forward auth** with caddy-security + Pocket ID (path include/exclude, root redirect, Authentik-style claim headers)
+- **Auth** — plain proxy, app OIDC, or **forward auth** with caddy-security + Pocket ID v2 or v3 (path include/exclude, root redirect, Authentik-style claim headers)
 - **Certs & config** — inspect served certificates; view/apply Caddy config snapshots
 - **Backups** — SQLite snapshots under the data directory
 
@@ -89,6 +89,8 @@ Env values **seed SQLite only when a key was never saved**. UI-saved settings ar
 2. **Pocket ID** — connect an existing instance, or provision a reverse proxy for a new install. Do **not** put forward-auth in front of Pocket ID itself.
 3. **App auth** — optionally create a Pocket ID OIDC client named `Pocket-Caddy`, test login, then enable auth (fail-closed).
 
+Pocket-Caddy talks to **Pocket ID v3 and v2** with the same URL and API key. It detects the admin API: v3 uses `/api/admin` and JSON merge-patch updates; v2 keeps `/api/oidc/clients` and `/api/user-groups`. Sign-in paths (`/.well-known/openid-configuration`, `/api/oidc/token`) are unchanged. On v3, plain `http://` callback URLs are refused except for localhost, unless that Pocket ID has `ALLOW_INSECURE_CALLBACK_URLS=true`. The UI follows the Pocket ID v3 Mono theme.
+
 ![Setup wizard](docs/public/img/getting-started/onboarding-welcome.png)
 
 Step-by-step: [Getting started](docs/content/getting-started/index.md) (or `yarn docs:dev` → `/docs/getting-started`).
@@ -143,10 +145,12 @@ yarn dev:mocks    # mocks + API + Vite together
 yarn mocks:reset  # delete mocks/data/*.db (re-seed on next start)
 ```
 
-| Mock        | Default                                  | Persistence                                          |
-| ----------- | ---------------------------------------- | ---------------------------------------------------- |
-| Caddy Admin | `https://localhost:20221`                | `mocks/data/caddy.db` + mTLS under `mocks/data/tls/` |
-| Pocket ID   | `http://127.0.0.1:9090` (`dev-mock-key`) | `mocks/data/pocketid.db`                             |
+| Mock        | Default                                                | Persistence                                          |
+| ----------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| Caddy Admin | `https://localhost:20221`                              | `mocks/data/caddy.db` + mTLS under `mocks/data/tls/` |
+| Pocket ID   | `http://127.0.0.1:9090` (`dev-mock-key`, v3 admin API) | `mocks/data/pocketid.db`                             |
+
+Set `MOCK_POCKETID_API=v2` before `yarn mocks` to serve the v2 admin paths instead.
 
 On start, `mocks/data/env.snippet` is written for `.env` / Setup. See [`mocks/README.md`](mocks/README.md).
 

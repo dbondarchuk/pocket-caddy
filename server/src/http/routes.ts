@@ -543,17 +543,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
     try {
       const list = await client.listOidcClients();
-      return list
-        .filter((c) => !c.disabled)
-        .map((c) => ({
-          id: c.id,
-          name: c.name,
-          isPublic: Boolean(c.isPublic),
-          callbackURLs: c.callbackURLs ?? [],
-          hasLogo: Boolean(c.hasLogo),
-          hasDarkLogo: Boolean(c.hasDarkLogo),
-          logoUrl: c.hasLogo ? client.clientLogoUrl(c.id, true) : null,
-        }));
+      return Promise.all(
+        list
+          .filter((c) => !c.disabled)
+          .map(async (c) => ({
+            id: c.id,
+            name: c.name,
+            isPublic: Boolean(c.isPublic),
+            callbackURLs: c.callbackURLs ?? [],
+            hasLogo: Boolean(c.hasLogo),
+            hasDarkLogo: Boolean(c.hasDarkLogo),
+            logoUrl: c.hasLogo ? await client.clientLogoUrl(c.id, true) : null,
+          })),
+      );
     } catch (err) {
       return reply.code(400).send({
         error: err instanceof Error ? err.message : String(err),

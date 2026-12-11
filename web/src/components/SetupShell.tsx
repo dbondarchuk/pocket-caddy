@@ -21,7 +21,7 @@ export function SetupShell({ children }: { children: ReactNode }) {
         <div className="animate-slide flex min-w-0 items-center gap-3">
           <BrandMark size="sm" className="size-9 shrink-0 rounded-xl" />
           <div className="min-w-0">
-            <div className="text-sm font-semibold tracking-tight">
+            <div className="font-display text-sm font-normal tracking-[-0.01em]">
               {t("common.brand")}
             </div>
             <div className="text-xs text-muted-foreground">
@@ -46,7 +46,7 @@ export function SetupShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-[720px] flex-col px-4 pb-16 pt-4 md:pt-10">
+      <main className="relative z-10 mx-auto flex w-full max-w-180 flex-col px-4 pb-16 pt-4 md:pt-10">
         {children}
       </main>
     </div>

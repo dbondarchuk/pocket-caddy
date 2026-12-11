@@ -1,5 +1,4 @@
 import { cn } from "@/lib/cn";
-import { Loader2 } from "lucide-react";
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
@@ -23,27 +22,34 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg text-sm font-medium outline-none transition-all duration-[var(--dur-base)] ease-[var(--ease-out)] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]",
-        size === "default" && "h-10 px-4 py-2",
-        size === "sm" && "h-8 px-3 text-xs",
-        size === "lg" && "h-11 px-6",
-        size === "icon" && "h-10 w-10",
+        "inline-flex cursor-pointer items-center justify-center gap-2 rounded-sm text-sm font-medium whitespace-nowrap outline-none transition-colors duration-(--dur-fast) ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-45 active:not-disabled:scale-[0.98]",
+        size === "default" && "h-10.5 px-4",
+        size === "sm" && "h-8.5 px-3 text-[13px]",
+        size === "lg" && "h-12 px-6",
+        size === "icon" && "size-10.5",
         variant === "default" &&
-          "bg-primary text-primary-foreground shadow-sm hover:opacity-90",
+          "bg-primary text-primary-foreground hover:bg-primary-hover",
         variant === "secondary" &&
-          "bg-secondary text-secondary-foreground hover:bg-accent",
+          "bg-primary/12 text-foreground hover:bg-primary/16",
         variant === "outline" &&
-          "border border-border bg-background/70 hover:bg-accent",
-        variant === "ghost" && "hover:bg-accent",
+          "border border-border bg-transparent hover:bg-fill-hover",
+        variant === "ghost" && "hover:bg-fill-hover",
         variant === "destructive" &&
-          "bg-destructive text-white shadow-sm hover:opacity-90",
+          "bg-destructive text-white hover:opacity-90",
         className,
       )}
-      disabled={props.disabled || loading}
       {...props}
+      disabled={props.disabled || loading}
+      aria-busy={loading || undefined}
     >
-      {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-      {children}
+      <span
+        className={cn(
+          "inline-flex max-w-full min-w-0 items-center justify-center gap-2",
+          loading && "animate-text-shimmer",
+        )}
+      >
+        {children}
+      </span>
     </button>
   );
 }
@@ -55,7 +61,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "flex h-10 w-full rounded-lg border border-input bg-background/70 px-3 py-2 text-sm outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring/40",
+        "flex h-10.5 w-full rounded-sm border border-transparent bg-muted px-3.5 text-[15px] outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/25 dark:border-foreground/10 dark:bg-foreground/6 dark:hover:bg-foreground/9 dark:focus-visible:bg-foreground/7",
         className,
       )}
       {...props}
@@ -70,7 +76,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "flex min-h-24 w-full rounded-lg border border-input bg-background/70 px-3 py-2 text-sm outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring/40",
+        "flex min-h-24 w-full rounded-sm border border-transparent bg-muted px-3.5 py-2.5 text-[15px] outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/25 dark:border-foreground/10 dark:bg-foreground/6 dark:hover:bg-foreground/9 dark:focus-visible:bg-foreground/7",
         className,
       )}
       {...props}
@@ -85,7 +91,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "flex h-10 w-full rounded-lg border border-input bg-background/70 px-3 py-2 text-sm outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring/40",
+        "flex h-10.5 w-full rounded-sm border border-transparent bg-muted px-3.5 text-[15px] outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/25 dark:border-foreground/10 dark:bg-foreground/6 dark:hover:bg-foreground/9 dark:focus-visible:bg-foreground/7",
         className,
       )}
       {...props}
@@ -119,8 +125,8 @@ export function Card({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-border text-card-foreground",
-        interactive ? "depth-card" : "glass",
+        "overflow-hidden rounded-lg border border-border bg-card text-card-foreground",
+        interactive && "depth-card",
         className,
       )}
     >
@@ -156,7 +162,7 @@ export function CardHeader({
           </div>
         ) : null}
         <div>
-          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+          <h2 className="text-[15px] font-semibold">{title}</h2>
           {description ? (
             <p className="mt-1 text-sm text-muted-foreground">{description}</p>
           ) : null}
@@ -298,7 +304,7 @@ export function SwitchRow({
   return (
     <label
       className={cn(
-        "mb-3 flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/20 px-3.5 py-3",
+        "mb-3 flex cursor-pointer items-center justify-between gap-4 rounded-md border border-border bg-fill/40 px-3.5 py-3",
         disabled && "cursor-not-allowed opacity-60",
       )}
     >
@@ -332,7 +338,9 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3 animate-rise">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="font-display text-[28px] leading-9 font-normal tracking-[-0.015em]">
+          {title}
+        </h1>
         {description ? (
           <div className="mt-1 text-sm text-muted-foreground">
             {description}

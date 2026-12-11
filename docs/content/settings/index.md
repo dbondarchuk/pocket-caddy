@@ -84,12 +84,14 @@ Core connection URLs and ACME contact email. Secrets (client certs, Pocket ID AP
 | --- | --- |
 | **Pocket-Caddy public URL** | Base URL used for OIDC callbacks. Prefer **Public domain** above instead of typing this by hand. |
 | **Caddy Admin URL** | Remote Admin API URL Pocket-Caddy uses (for example `https://caddy.example.com:2021`). Must be reachable from the Pocket-Caddy server. |
-| **Pocket ID URL** | Base URL of your Pocket ID instance. |
+| **Pocket ID URL** | Base URL of your Pocket ID instance (v2 or v3). Pocket-Caddy detects the admin API. |
 | **ACME email** | Contact email for certificate issuance / renewal notices. Required before issuing new certs. |
 | **Secrets present** | Read-only list of stored secret keys (for example `caddyClientCert`, `pocketIdApiKey`). |
 | **Save** | Persists the fields above to SQLite. |
 
 Changing Caddy or Pocket ID URLs here does not re-run onboarding bootstrap; it only updates the saved endpoints.
+
+Pocket ID v3 admin calls use `/api/admin`. v2 uses `/api/oidc/clients` and `/api/user-groups`. Sign-in stays on `/api/oidc`. On v3, callback URLs must be `https://` unless they target localhost (`ALLOW_INSECURE_CALLBACK_URLS=true` on Pocket ID relaxes that).
 
 ## Database backups
 

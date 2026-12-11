@@ -383,7 +383,7 @@ export function SitesImportPage() {
                   </span>
                 </div>
 
-                <div className="max-h-[28rem] overflow-auto rounded-xl border border-border/70">
+                <div className="max-h-112 overflow-auto rounded-xl border border-border/70">
                   <table className="w-full text-left text-sm">
                     <thead className="sticky top-0 bg-background text-xs text-muted-foreground">
                       <tr>

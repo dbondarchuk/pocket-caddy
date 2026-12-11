@@ -502,7 +502,7 @@ export function SiteEditPage() {
             <div ref={errorRef} className="mb-4">
               <Alert tone="danger">
                 <p className="font-medium">{t("siteForm.couldNotSave")}</p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm">
+                <p className="mt-1 whitespace-pre-wrap wrap-break-word text-sm">
                   {error}
                 </p>
               </Alert>

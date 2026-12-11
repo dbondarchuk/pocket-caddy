@@ -11,7 +11,7 @@ yarn mocks:pocketid
 yarn dev:mocks        # mocks + pocket-caddy server + web
 ```
 
-Defaults: Caddy `https://localhost:20221`, Pocket ID `http://127.0.0.1:9090` (API key `dev-mock-key`).
+Defaults: Caddy `https://localhost:20221`, Pocket ID `http://127.0.0.1:9090` (API key `dev-mock-key`, Pocket ID v3 admin API). Set `MOCK_POCKETID_API=v2` to serve the v2 paths instead.
 
 ## Data / reset
 

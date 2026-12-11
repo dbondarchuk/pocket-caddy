@@ -89,7 +89,7 @@ export function MonacoJsonEditor({
           bracketPairColorization: { enabled: true },
         }}
         loading={
-          <div className="flex h-[420px] items-center justify-center text-sm text-muted-foreground">
+          <div className="flex h-105 items-center justify-center text-sm text-muted-foreground">
             Loading editor…
           </div>
         }

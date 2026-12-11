@@ -15,6 +15,8 @@ import type {
   StoredClient,
 } from "./types.js";
 
+export type PocketIdApiVersion = "v2" | "v3";
+
 export type PocketIdMockOptions = {
   /** SQLite path for groups/clients (`:memory:` allowed). */
   dbPath: string;
@@ -23,6 +25,12 @@ export type PocketIdMockOptions = {
   apiKey?: string;
   groups?: PocketIdGroup[];
   clients?: PocketIdOidcClient[];
+  /**
+   * Admin API generation to expose.
+   * v2: `/api/oidc/clients`, `/api/user-groups` (PUT updates).
+   * v3: `/api/admin/clients`, `/api/admin/user-groups` (PATCH merge updates).
+   */
+  apiVersion?: PocketIdApiVersion;
 };
 
 export type PocketIdMockServer = {
@@ -31,6 +39,7 @@ export type PocketIdMockServer = {
   host: string;
   port: number;
   apiKey: string;
+  apiVersion: PocketIdApiVersion;
   dbPath: string;
   close: () => Promise<void>;
 };
@@ -58,6 +67,7 @@ export async function startPocketIdMockServer(
   const host = opts.host ?? "127.0.0.1";
   const port = opts.port ?? 0;
   const apiKey = opts.apiKey ?? "dev-mock-key";
+  const apiVersion = opts.apiVersion ?? "v2";
   const store = openPocketIdStore({
     dbPath: opts.dbPath,
     groups: opts.groups,
@@ -65,7 +75,7 @@ export async function startPocketIdMockServer(
   });
 
   const server = createServer((req, res) => {
-    void handleRequest(req, res, { apiKey, store });
+    void handleRequest(req, res, { apiKey, apiVersion, store });
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -82,6 +92,7 @@ export async function startPocketIdMockServer(
     host,
     port: addr.port,
     apiKey,
+    apiVersion,
     dbPath: store.dbPath,
     close: () =>
       new Promise<void>((resolve, reject) => {
@@ -104,12 +115,20 @@ async function handleRequest(
   res: ServerResponse,
   state: {
     apiKey: string;
+    apiVersion: PocketIdApiVersion;
     store: PocketIdStore;
   },
 ): Promise<void> {
   const method = (req.method ?? "GET").toUpperCase();
   const url = new URL(req.url ?? "/", "http://mock.local");
   const pathname = decodeURIComponent(url.pathname);
+  const v3 = state.apiVersion === "v3";
+  const groupsPath = v3 ? "/api/admin/user-groups" : "/api/user-groups";
+  const presetsPath = v3 ? "/api/admin/logo-presets" : "/api/oidc/logo-presets";
+  const clientsPath = v3 ? "/api/admin/clients" : "/api/oidc/clients";
+  const publicLogoRe = v3
+    ? /^\/api\/clients\/([^/]+)\/logo$/
+    : /^\/api\/oidc\/clients\/([^/]+)\/logo$/;
 
   try {
     if (pathname === "/.well-known/openid-configuration" && method === "GET") {
@@ -126,20 +145,45 @@ async function handleRequest(
       });
     }
 
-    const logoGet = pathname.match(/^\/api\/oidc\/clients\/([^/]+)\/logo$/);
+    // The other generation's admin prefix does not exist, and v2 checks that
+    // before auth so a missing route is 404 rather than 401.
+    if (!v3 && pathname.startsWith("/api/admin/")) {
+      return sendText(res, 404, "not found");
+    }
+
+    if (
+      v3 &&
+      (pathname === "/api/user-groups" || pathname.startsWith("/api/oidc/"))
+    ) {
+      return sendText(res, 404, "not found");
+    }
+
+    const logoGet = pathname.match(publicLogoRe);
     if (method === "GET" && logoGet) {
       return sendText(res, 204, "");
     }
 
     if (req.headers["x-api-key"] !== state.apiKey) {
+      if (v3) {
+        return sendJson(res, 401, {
+          title: "Unauthorized",
+          status: 401,
+          detail: "Invalid API key",
+          code: "unauthorized",
+        });
+      }
+
       return sendText(res, 401, "unauthorized");
     }
 
-    if (method === "GET" && pathname === "/api/user-groups") {
-      return sendJson(res, 200, state.store.listGroups());
+    if (method === "GET" && pathname === groupsPath) {
+      const groups = state.store.listGroups();
+      if (!v3) return sendJson(res, 200, groups);
+
+      return sendJson(res, 200, paginate(url, groups));
     }
 
-    if (method === "GET" && pathname === "/api/oidc/logo-presets") {
+    if (method === "GET" && pathname === presetsPath) {
       const search = (url.searchParams.get("search") ?? "").toLowerCase();
       const items = search
         ? DEFAULT_PRESETS.filter(
@@ -152,38 +196,26 @@ async function handleRequest(
       return sendJson(res, 200, items);
     }
 
-    if (method === "GET" && pathname === "/api/oidc/clients") {
-      const page = Math.max(
-        1,
-        Number(url.searchParams.get("pagination[page]") ?? 1),
-      );
-
-      const limit = Math.max(
-        1,
-        Math.min(100, Number(url.searchParams.get("pagination[limit]") ?? 100)),
-      );
-
+    if (method === "GET" && pathname === clientsPath) {
       const all = state.store
         .listClients()
         .map((c) => publicClient(c))
         .sort((a, b) => a.name.localeCompare(b.name));
 
-      const totalPages = Math.max(1, Math.ceil(all.length / limit));
-      const start = (page - 1) * limit;
-      const data = all.slice(start, start + limit);
-
-      return sendJson(res, 200, {
-        data,
-        pagination: {
-          currentPage: page,
-          totalPages,
-          totalItems: all.length,
-        },
-      });
+      return sendJson(res, 200, paginate(url, all, 100));
     }
 
-    if (method === "POST" && pathname === "/api/oidc/clients") {
+    if (method === "POST" && pathname === clientsPath) {
       const body = (await readJson(req)) as Record<string, unknown>;
+      if (v3 && !String(body.name ?? "").trim()) {
+        return sendJson(res, 400, {
+          title: "Bad Request",
+          status: 400,
+          detail: "Name is required",
+          code: "validation_failed",
+        });
+      }
+
       const id = randomUUID();
       const secret = `mock-secret-${randomBytes(8).toString("hex")}`;
       const secretId = randomUUID();
@@ -210,17 +242,37 @@ async function handleRequest(
       return sendJson(res, 201, publicClient(stored, true));
     }
 
-    const clientMatch = pathname.match(/^\/api\/oidc\/clients\/([^/]+)$/);
+    const clientMatch = pathname.match(new RegExp(`^${clientsPath}/([^/]+)$`));
     if (clientMatch) {
       const id = decodeURIComponent(clientMatch[1]);
       const client = state.store.getClient(id);
-      if (!client) return sendText(res, 404, "client not found");
+      if (!client) {
+        return v3
+          ? sendJson(res, 404, {
+              title: "Not Found",
+              status: 404,
+              detail: "Client not found",
+            })
+          : sendText(res, 404, "client not found");
+      }
 
       if (method === "GET") {
         return sendJson(res, 200, publicClient(client));
       }
 
-      if (method === "PUT") {
+      if (method === "PUT" || method === "PATCH") {
+        if (v3 && method === "PUT") {
+          return sendJson(res, 405, {
+            title: "Method Not Allowed",
+            status: 405,
+            detail: "Use PATCH to update a client",
+          });
+        }
+
+        if (!v3 && method === "PATCH") {
+          return sendText(res, 405, "method not allowed");
+        }
+
         const body = (await readJson(req)) as Record<string, unknown>;
         if (typeof body.name === "string") client.name = body.name.slice(0, 50);
         if (body.callbackURLs !== undefined) {
@@ -264,7 +316,10 @@ async function handleRequest(
       }
     }
 
-    const logoMatch = pathname.match(/^\/api\/oidc\/clients\/([^/]+)\/logo$/);
+    const logoMatch = pathname.match(
+      new RegExp(`^${clientsPath}/([^/]+)/logo$`),
+    );
+
     if (method === "DELETE" && logoMatch) {
       const id = decodeURIComponent(logoMatch[1]);
       const client = state.store.getClient(id);
@@ -279,7 +334,7 @@ async function handleRequest(
     }
 
     const groupsMatch = pathname.match(
-      /^\/api\/oidc\/clients\/([^/]+)\/allowed-user-groups$/,
+      new RegExp(`^${clientsPath}/([^/]+)/allowed-user-groups$`),
     );
 
     if (method === "PUT" && groupsMatch) {
@@ -298,7 +353,7 @@ async function handleRequest(
     }
 
     const secretsMatch = pathname.match(
-      /^\/api\/oidc\/clients\/([^/]+)\/secrets$/,
+      new RegExp(`^${clientsPath}/([^/]+)/secrets$`),
     );
 
     if (method === "POST" && secretsMatch) {
@@ -327,6 +382,47 @@ async function handleRequest(
     const message = err instanceof Error ? err.message : String(err);
     return sendText(res, 500, message);
   }
+}
+
+function paginate<T>(
+  url: URL,
+  items: T[],
+  fallbackLimit = 20,
+): {
+  data: T[];
+  pagination: {
+    currentPage: number;
+    totalPages: number;
+    totalItems: number;
+    itemsPerPage: number;
+  };
+} {
+  const page = Math.max(
+    1,
+    Number(url.searchParams.get("pagination[page]") ?? 1) || 1,
+  );
+
+  const limit = Math.max(
+    1,
+    Math.min(
+      100,
+      Number(url.searchParams.get("pagination[limit]") ?? fallbackLimit) ||
+        fallbackLimit,
+    ),
+  );
+
+  const totalPages = Math.max(1, Math.ceil(items.length / limit));
+  const start = (page - 1) * limit;
+
+  return {
+    data: items.slice(start, start + limit),
+    pagination: {
+      currentPage: page,
+      totalPages,
+      totalItems: items.length,
+      itemsPerPage: limit,
+    },
+  };
 }
 
 function publicClient(

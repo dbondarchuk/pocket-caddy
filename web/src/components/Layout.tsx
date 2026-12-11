@@ -44,7 +44,7 @@ export function Layout() {
       {/* Desktop-only sidebar; height locked to the viewport */}
       <aside
         data-slot="app-sidebar"
-        className="hidden h-svh flex-col border-r border-border/70 bg-sidebar/90 text-sidebar-foreground backdrop-blur-xl md:flex"
+        className="hidden h-svh flex-col border-r border-border bg-sidebar text-sidebar-foreground md:flex"
       >
         <div className="animate-slide shrink-0 px-5 py-6">
           <div className="flex items-center gap-3">
@@ -53,7 +53,7 @@ export function Layout() {
               <div className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
                 {t("common.homelab")}
               </div>
-              <div className="text-lg font-semibold tracking-tight">
+              <div className="font-display text-lg font-normal tracking-[-0.01em]">
                 {t("common.brand")}
               </div>
             </div>
@@ -70,10 +70,10 @@ export function Layout() {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    "group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-all duration-[var(--dur-base)]",
+                    "group flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm transition-colors duration-(--dur-fast)",
                     isActive
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "hover:bg-accent/80",
+                      ? "bg-fill-selected text-foreground"
+                      : "hover:bg-fill-hover",
                   )
                 }
               >
@@ -137,7 +137,7 @@ export function Layout() {
       </aside>
 
       <div className="flex min-h-svh min-w-0 flex-col md:h-svh md:min-h-0 md:overflow-y-auto">
-        <header className="flex items-center justify-between border-b border-border/70 bg-background/60 px-4 py-3 backdrop-blur-xl md:hidden">
+        <header className="flex items-center justify-between border-b border-border bg-background px-4 py-3 md:hidden">
           <div className="flex items-center gap-2 font-semibold">
             <BrandMark size="sm" className="rounded-lg" />
             {t("common.brand")}
@@ -189,10 +189,10 @@ export function Layout() {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors",
+                    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1.5 text-sm transition-colors",
                     isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-secondary/80",
+                      ? "bg-fill-selected text-foreground"
+                      : "bg-fill hover:bg-fill-hover",
                   )
                 }
               >
@@ -205,7 +205,7 @@ export function Layout() {
 
         <main
           data-slot="settings-content"
-          className="settings-content mx-auto w-full max-w-[1120px] flex-1 animate-rise px-4 py-6 pb-24 md:px-8"
+          className="settings-content mx-auto w-full max-w-280 flex-1 animate-rise px-4 py-6 pb-24 md:px-8"
         >
           <Outlet />
         </main>

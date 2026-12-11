@@ -4,12 +4,16 @@
 
 @theme {
   --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Young Serif", ui-serif, Georgia, serif;
+  --font-mono:
+    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -25,68 +29,98 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-surface: var(--surface);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --color-fill: var(--fill-muted);
+  --color-fill-hover: var(--fill-hover);
+  --color-fill-selected: var(--fill-selected);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-inverse-muted: var(--inverse-muted);
+  --color-inverse-hover: var(--inverse-hover);
+  --shadow-overlay: var(--elevation-overlay);
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --dur-fast: 120ms;
-  --dur-base: 180ms;
-  --dur-slow: 320ms;
+  --dur-base: 200ms;
+  --dur-slow: 280ms;
 }
 
-/* Dark is the default (Pocket ID–like). Light is opt-in via data-theme="light". */
+/* Dark is the default, matching Pocket ID v3's Mono theme. Light is opt-in via data-theme="light". */
 :root {
-  --radius: 0.75rem;
-  --rise: 10px;
-  --background: oklch(0.145 0.01 95);
-  --foreground: oklch(0.96 0.005 95);
-  --surface: oklch(0.17 0.01 95);
-  --card: oklch(0.2 0.012 95 / 78%);
-  --card-foreground: oklch(0.96 0.005 95);
-  --primary: oklch(0.93 0.005 95);
-  --primary-foreground: oklch(0.18 0.01 95);
-  --secondary: oklch(0.23 0.012 95);
-  --secondary-foreground: oklch(0.96 0.005 95);
-  --muted: oklch(0.23 0.012 95);
-  --muted-foreground: oklch(0.7 0.01 95);
-  --accent: oklch(0.26 0.012 95);
-  --accent-foreground: oklch(0.96 0.005 95);
-  --destructive: oklch(0.62 0.2 25);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.68 0.02 95);
-  --sidebar: oklch(0.13 0.01 95 / 90%);
-  --sidebar-foreground: oklch(0.92 0.005 95);
-  --success: oklch(0.68 0.14 145);
-  --warning: oklch(0.78 0.14 75);
-  --glow: oklch(0.4 0.04 95 / 40%);
+  --radius: 12px;
+  --rise: 4px;
+  --background: #000000;
+  --foreground: #ededed;
+  --surface: #000000;
+  --card: #121212;
+  --card-foreground: #ededed;
+  --primary: #ededed;
+  --primary-foreground: #000000;
+  --primary-hover: #d6d6d6;
+  --secondary: #171717;
+  --secondary-foreground: #ededed;
+  --muted: #171717;
+  --muted-foreground: #a1a1a1;
+  --accent: #1a1a1a;
+  --accent-foreground: #ededed;
+  --destructive: #f45a56;
+  --border: #1f1f1f;
+  --input: #1f1f1f;
+  --ring: #ededed;
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #ededed;
+  --success: #54b66e;
+  --warning: #eba941;
+  --fill-muted: #171717;
+  --fill-hover: #1a1a1a;
+  --fill-selected: #1f1f1f;
+  --inverse: #1f1f1f;
+  --inverse-foreground: #ededed;
+  --inverse-muted: #b5b5b5;
+  --inverse-hover: #2e2e2e;
+  --inverse-border: #333333;
+  --elevation-overlay: 0 2px 4px rgb(0 0 0 / 0.4), 0 16px 40px -8px rgb(0 0 0 / 0.7);
+  color-scheme: dark;
 }
 
 [data-theme="light"] {
-  --background: oklch(0.975 0.004 95);
-  --foreground: oklch(0.18 0.012 95);
-  --surface: oklch(0.99 0.002 95);
-  --card: oklch(1 0 0 / 82%);
-  --card-foreground: oklch(0.18 0.012 95);
-  --primary: oklch(0.24 0.02 95);
-  --primary-foreground: oklch(0.98 0 0);
-  --secondary: oklch(0.945 0.006 95);
-  --secondary-foreground: oklch(0.28 0.02 95);
-  --muted: oklch(0.945 0.006 95);
-  --muted-foreground: oklch(0.48 0.012 95);
-  --accent: oklch(0.935 0.01 95);
-  --accent-foreground: oklch(0.22 0.02 95);
-  --destructive: oklch(0.55 0.2 25);
-  --border: oklch(0.88 0.008 95);
-  --input: oklch(0.9 0.006 95);
-  --ring: oklch(0.5 0.02 95);
-  --sidebar: oklch(0.965 0.005 95 / 88%);
-  --sidebar-foreground: oklch(0.28 0.02 95);
-  --success: oklch(0.55 0.12 145);
-  --warning: oklch(0.7 0.14 75);
-  --glow: oklch(0.75 0.04 95 / 35%);
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --primary: #0a0a0a;
+  --primary-foreground: #ffffff;
+  --primary-hover: #262626;
+  --secondary: #f2f2f2;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f2f2f2;
+  --muted-foreground: #5e5e5e;
+  --accent: #eeeeee;
+  --accent-foreground: #0a0a0a;
+  --destructive: #d73337;
+  --border: #e8e8e8;
+  --input: #e8e8e8;
+  --ring: #0a0a0a;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #0a0a0a;
+  --success: #319751;
+  --warning: #c5770f;
+  --fill-muted: #f2f2f2;
+  --fill-hover: #eeeeee;
+  --fill-selected: #ebebeb;
+  --inverse: #111111;
+  --inverse-foreground: #fafafa;
+  --inverse-muted: #b5b5b5;
+  --inverse-hover: #262626;
+  --inverse-border: transparent;
+  --elevation-overlay:
+    0 2px 4px rgb(31 29 27 / 0.06), 0 16px 40px -8px rgb(31 29 27 / 0.2);
+  color-scheme: light;
 }
 
 * {
@@ -124,55 +158,49 @@ button:disabled,
   cursor: not-allowed;
 }
 
-/* Ambient mesh behind auth / setup shells (dark default) */
+/* Flat canvas, matching Pocket ID v3. */
 .ambient-bg {
-  background:
-    radial-gradient(1000px 500px at 0% 0%, oklch(0.35 0.04 95 / 35%), transparent 55%),
-    radial-gradient(800px 500px at 100% 10%, oklch(0.3 0.05 230 / 25%), transparent 50%),
-    radial-gradient(700px 400px at 50% 100%, oklch(0.28 0.05 150 / 18%), transparent 55%),
-    var(--background);
-}
-
-[data-theme="light"] .ambient-bg {
-  background:
-    radial-gradient(1200px 600px at 10% -10%, var(--glow), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, oklch(0.7 0.05 220 / 18%), transparent 55%),
-    radial-gradient(800px 500px at 50% 110%, oklch(0.75 0.06 145 / 12%), transparent 50%),
-    var(--background);
+  background: var(--background);
 }
 
 .glass {
   background: var(--card);
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
   box-shadow:
-    0 1px 0 oklch(1 0 0 / 6%) inset,
-    0 18px 50px oklch(0 0 0 / 35%);
+    0 2px 4px rgb(0 0 0 / 0.4),
+    0 16px 40px -8px rgb(0 0 0 / 0.7);
 }
 
 [data-theme="light"] .glass {
   box-shadow:
-    0 1px 0 oklch(1 0 0 / 40%) inset,
-    0 18px 50px oklch(0.2 0.02 95 / 8%);
+    0 2px 4px rgb(31 29 27 / 0.06),
+    0 16px 40px -8px rgb(31 29 27 / 0.2);
 }
 
 .depth-card {
   background: var(--card);
-  backdrop-filter: blur(12px);
-  box-shadow:
-    0 1px 0 oklch(1 0 0 / 35%) inset,
-    0 8px 28px oklch(0.2 0.02 95 / 6%);
   transition:
-    transform var(--dur-base) var(--ease-out),
-    box-shadow var(--dur-base) var(--ease-out),
-    border-color var(--dur-base) var(--ease-out);
+    border-color var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out);
 }
 
 .depth-card:hover {
-  transform: translateY(-1px);
-  box-shadow:
-    0 1px 0 oklch(1 0 0 / 40%) inset,
-    0 14px 36px oklch(0.2 0.02 95 / 10%);
+  border-color: color-mix(in srgb, var(--foreground) 16%, var(--border));
+}
+
+/* Busy labels stay readable while a band of light runs through them. */
+@keyframes text-shimmer {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
+.animate-text-shimmer {
+  mask-image: linear-gradient(90deg, #0006 0 35%, #000 50%, #0006 65% 100%);
+  mask-size: 300% 100%;
+  animation: text-shimmer 1.6s linear infinite;
 }
 
 @keyframes rise-in {
@@ -295,6 +323,8 @@ button:disabled,
   .animate-fade,
   .animate-slide,
   .animate-scale,
+  .animate-bloom,
+  .animate-text-shimmer,
   .stagger > *,
   .depth-card {
     animation: none !important;

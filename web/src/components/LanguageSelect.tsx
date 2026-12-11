@@ -69,7 +69,7 @@ export function LanguageSelect({
   const select = (
     <Select
       aria-label={t("language.label")}
-      className={cn(compact && "h-9 w-auto min-w-[8.5rem]", className)}
+      className={cn(compact && "h-9 w-auto min-w-34", className)}
       value={value}
       onChange={(e) => void onChange(e.target.value as LocaleCode)}
     >
