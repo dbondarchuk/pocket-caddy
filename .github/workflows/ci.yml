@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches-ignore: [main, master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Push amd64 images to GHCR (tag includes branch name)
+        type: boolean
+        default: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Enable Yarn
+        run: corepack enable && corepack prepare yarn@1.22.19 --activate
+
+      # macOS lockfiles omit other-OS optional natives (npm/cli#4828).
+      # Install Linux bindings needed by esbuild, Rollup, Lightning CSS, and Tailwind.
+      - name: Install
+        run: |
+          yarn install --frozen-lockfile
+          yarn add --ignore-workspace-root-check --no-lockfile \
+            @esbuild/linux-x64 \
+            @rollup/rollup-linux-x64-gnu \
+            lightningcss-linux-x64-gnu \
+            @tailwindcss/oxide-linux-x64-gnu
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Test
+        run: yarn test
+
+      - name: Build
+        run: yarn build
+
+  # amd64-only. Push only on manual dispatch with push=true.
+  docker:
+    name: Build (${{ matrix.id }})
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: app
+            context: .
+            file: ./Dockerfile
+            suffix: ""
+          - id: docs
+            context: ./docs
+            file: ./docs/Dockerfile
+            suffix: "-docs"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set image name (lowercase)
+        id: image
+        run: |
+          base="${REGISTRY}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')"
+          echo "name=${base}${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name == 'workflow_dispatch' && inputs.push
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha,prefix=sha-
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=${{ matrix.id }}-linux-amd64
+          cache-to: type=gha,mode=max,scope=${{ matrix.id }}-linux-amd64
+          push: ${{ github.event_name == 'workflow_dispatch' && inputs.push }}
