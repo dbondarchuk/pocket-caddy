@@ -5,10 +5,12 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Checkbox,
   PageHeader,
   SwitchRow,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { toastError } from "@/lib/toast";
 import { ArrowLeft, FileUp, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -86,7 +88,6 @@ export function SitesImportPage() {
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResponse | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -108,7 +109,6 @@ export function SitesImportPage() {
 
   async function runPreview(nextFile: File) {
     setBusy(true);
-    setError(null);
     setResult(null);
     try {
       const sqliteBase64 = await fileToBase64(nextFile);
@@ -125,7 +125,7 @@ export function SitesImportPage() {
       );
     } catch (e) {
       setPreview(null);
-      setError(e instanceof Error ? e.message : String(e));
+      toastError(e);
     } finally {
       setBusy(false);
     }
@@ -135,7 +135,6 @@ export function SitesImportPage() {
     if (!file || !preview) return;
 
     setBusy(true);
-    setError(null);
     try {
       const sqliteBase64 = await fileToBase64(file);
       const data = await api<ImportResponse>("/api/sites/import/npm", {
@@ -152,7 +151,7 @@ export function SitesImportPage() {
 
       setResult(data);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      toastError(e);
     } finally {
       setBusy(false);
     }
@@ -170,8 +169,6 @@ export function SitesImportPage() {
           </Button>
         }
       />
-
-      {error ? <Alert tone="danger">{error}</Alert> : null}
 
       {result ? (
         <Card>
@@ -385,7 +382,7 @@ export function SitesImportPage() {
 
                 <div className="max-h-112 overflow-auto rounded-xl border border-border/70">
                   <table className="w-full text-left text-sm">
-                    <thead className="sticky top-0 bg-background text-xs text-muted-foreground">
+                    <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
                       <tr>
                         <th className="px-3 py-2 font-medium">
                           {t("sitesImport.colImport")}
@@ -421,17 +418,16 @@ export function SitesImportPage() {
                             className={blocked ? "opacity-50" : undefined}
                           >
                             <td className="px-3 py-2">
-                              <input
-                                type="checkbox"
+                              <Checkbox
                                 disabled={blocked || busy}
                                 checked={checked && !blocked}
-                                onChange={(e) => {
+                                onCheckedChange={(next) => {
                                   setSelected((prev) => {
-                                    const next = new Set(prev);
-                                    if (e.target.checked) next.add(s.hostname);
-                                    else next.delete(s.hostname);
+                                    const nextSet = new Set(prev);
+                                    if (next === true) nextSet.add(s.hostname);
+                                    else nextSet.delete(s.hostname);
 
-                                    return next;
+                                    return nextSet;
                                   });
                                 }}
                               />

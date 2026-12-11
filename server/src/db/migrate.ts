@@ -140,10 +140,12 @@ function applyBootstrapSchema(sqlite: Database.Database) {
     );
     CREATE TABLE IF NOT EXISTS dns_providers (
       id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL DEFAULT '',
       name TEXT NOT NULL,
       module TEXT NOT NULL,
       config_json TEXT NOT NULL DEFAULT '{}',
       has_secrets INTEGER NOT NULL DEFAULT 0,
+      is_default INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
     );
   `);

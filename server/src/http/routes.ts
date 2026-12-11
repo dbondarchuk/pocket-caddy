@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -67,8 +67,9 @@ function resolveDnsProviderConfig(
   if (!choice && opts.auto !== false) {
     const listed = ctx.dns.listWithStatus([]);
     dnsProviderId =
-      listed.find((p) => p.appliedToCaddy && p.configured)?.id ||
-      listed.find((p) => p.configured)?.id ||
+      listed.find((p) => p.isDefault)?.id ||
+      listed.find((p) => p.appliedToCaddy)?.id ||
+      listed[0]?.id ||
       null;
   }
 
@@ -80,16 +81,77 @@ function resolveDnsProviderConfig(
     return { dnsProviderId: null, dnsProviderConfig: null };
   }
 
-  const provider = getProvider(dnsProviderId);
-  if (!provider) throw new Error("Unknown DNS provider");
+  if (opts.dnsValues) {
+    const kind = ctx.dns.kindOf(dnsProviderId);
+    const provider = kind ? getProvider(kind) : undefined;
+    if (!provider) throw new Error("Unknown DNS provider");
 
-  const dnsProviderConfig = (
-    opts.dnsValues
-      ? provider.buildProviderConfig(opts.dnsValues)
-      : ctx.dns.getResolvedConfig(dnsProviderId)
-  ) as Record<string, unknown>;
+    return {
+      dnsProviderId,
+      dnsProviderConfig: provider.buildProviderConfig(opts.dnsValues) as Record<
+        string,
+        unknown
+      >,
+    };
+  }
 
-  return { dnsProviderId, dnsProviderConfig };
+  return {
+    dnsProviderId,
+    dnsProviderConfig: ctx.dns.getResolvedConfig(dnsProviderId),
+  };
+}
+
+function publicDnsFields<T extends { fields: DnsFieldPublic[] }>(provider: T) {
+  return {
+    ...provider,
+    fields: provider.fields.map((f) => ({
+      key: f.key,
+      label: f.label,
+      secret: Boolean(f.secret),
+      required: Boolean(f.required),
+      placeholder: f.placeholder,
+    })),
+  };
+}
+
+type DnsFieldPublic = {
+  key: string;
+  label: string;
+  secret?: boolean;
+  required?: boolean;
+  placeholder?: string;
+};
+
+/** Push a saved account into Caddy. Sends the error reply when that fails. */
+async function applyDnsProvider(
+  ctx: AppContext,
+  reply: FastifyReply,
+  id: string,
+): Promise<boolean> {
+  const caddy = createCaddyFromSettings(ctx.settings);
+  if (!caddy) {
+    reply
+      .code(400)
+      .send({ error: "Saved locally, but Caddy is not configured" });
+
+    return false;
+  }
+
+  try {
+    await ctx.dns.applyToCaddy(caddy, id, {
+      acmeEmail: ctx.settings.getAll().acmeEmail,
+    });
+
+    return true;
+  } catch (err) {
+    reply
+      .code(400)
+      .send({ error: err instanceof Error ? err.message : String(err) });
+
+    return false;
+  } finally {
+    caddy.close();
+  }
 }
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -1810,16 +1872,63 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       }
     }
 
-    return ctx.dns.listWithStatus(modules).map((p) => ({
-      ...p,
-      fields: p.fields.map((f) => ({
-        key: f.key,
-        label: f.label,
-        secret: Boolean(f.secret),
-        required: Boolean(f.required),
-        placeholder: f.placeholder,
-      })),
-    }));
+    return ctx.dns.listWithStatus(modules).map(publicDnsFields);
+  });
+
+  app.get("/api/dns/provider-types", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    const caddy = createCaddyFromSettings(ctx.settings);
+    let modules: string[] = [];
+    if (caddy) {
+      try {
+        const diag = await caddy.diagnose();
+        modules = diag.modules ?? [];
+      } finally {
+        caddy.close();
+      }
+    }
+
+    return ctx.dns.listTypes(modules).map(publicDnsFields);
+  });
+
+  app.post("/api/dns/providers", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const body = z
+      .object({
+        kind: z.string().min(1),
+        name: z.string().optional(),
+        values: z.record(z.string()),
+        makeDefault: z.boolean().optional(),
+      })
+      .parse(req.body ?? {});
+
+    try {
+      const created = ctx.dns.create(body);
+      const applied = created.isDefault
+        ? await applyDnsProvider(ctx, reply, created.id)
+        : false;
+
+      if (reply.sent) return;
+
+      ctx.audit.record(
+        "dns.provider.save",
+        { id: created.id, applied },
+        req.sessionUser?.email ?? undefined,
+      );
+
+      return { ok: true, id: created.id, applied };
+    } catch (err) {
+      return reply
+        .code(400)
+        .send({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   app.put("/api/dns/providers/:id", async (req, reply) => {
@@ -1832,36 +1941,56 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const body = z
       .object({
+        name: z.string().optional(),
         values: z.record(z.string()),
-        /** Defaults to true — Save always pushes into Caddy. */
-        applyToCaddy: z.boolean().optional().default(true),
+        makeDefault: z.boolean().optional(),
       })
       .parse(req.body ?? {});
 
     try {
-      ctx.dns.save(id, body.values);
-      let applied = false;
-      if (body.applyToCaddy) {
-        const caddy = createCaddyFromSettings(ctx.settings);
-        if (!caddy) {
-          return reply
-            .code(400)
-            .send({ error: "Saved locally, but Caddy is not configured" });
-        }
+      const updated = ctx.dns.update(id, {
+        name: body.name,
+        values: body.values,
+      });
 
-        try {
-          await ctx.dns.applyToCaddy(caddy, id, {
-            acmeEmail: ctx.settings.getAll().acmeEmail,
-          });
+      if (body.makeDefault) ctx.dns.setDefault(updated.id);
 
-          applied = true;
-        } finally {
-          caddy.close();
-        }
-      }
+      const applied =
+        body.makeDefault || updated.isDefault
+          ? await applyDnsProvider(ctx, reply, updated.id)
+          : false;
+
+      if (reply.sent) return;
 
       ctx.audit.record(
         "dns.provider.save",
+        { id: updated.id, applied },
+        req.sessionUser?.email ?? undefined,
+      );
+
+      return { ok: true, id: updated.id, applied };
+    } catch (err) {
+      return reply
+        .code(400)
+        .send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/api/dns/providers/:id/default", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    app.requireCsrf(req, reply);
+    if (reply.sent) return;
+
+    const { id } = req.params as { id: string };
+    try {
+      ctx.dns.setDefault(id);
+      const applied = await applyDnsProvider(ctx, reply, id);
+      if (reply.sent) return;
+
+      ctx.audit.record(
+        "dns.provider.default",
         { id, applied },
         req.sessionUser?.email ?? undefined,
       );

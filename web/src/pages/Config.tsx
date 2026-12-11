@@ -1,22 +1,16 @@
 import { MonacoJsonEditor } from "@/components/MonacoJsonEditor";
-import { Alert, Button, Card, CardBody, CardHeader } from "@/components/ui";
+import { Button, Card, CardBody, CardHeader } from "@/components/ui";
 import { api } from "@/lib/api";
+import { toastError, toastSuccess } from "@/lib/toast";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function ConfigPage() {
   const { t } = useTranslation();
   const [config, setConfig] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<
     Array<{ id: number; label: string; createdAt: string }>
   >([]);
-
-  function clearFeedback() {
-    setError(null);
-    setMessage(null);
-  }
 
   async function load() {
     const data = await api<unknown>("/api/caddy/config");
@@ -25,7 +19,7 @@ export function ConfigPage() {
   }
 
   useEffect(() => {
-    load().catch((e: Error) => setError(e.message));
+    load().catch((e: Error) => toastError(e));
   }, []);
 
   return (
@@ -38,8 +32,6 @@ export function ConfigPage() {
           {t("config.description")}
         </p>
       </div>
-      {error ? <Alert tone="danger">{error}</Alert> : null}
-      {message ? <Alert tone="success">{message}</Alert> : null}
 
       <Card>
         <CardHeader
@@ -50,8 +42,7 @@ export function ConfigPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  clearFeedback();
-                  load().catch((e: Error) => setError(e.message));
+                  load().catch((e: Error) => toastError(e));
                 }}
               >
                 {t("common.reload")}
@@ -59,7 +50,6 @@ export function ConfigPage() {
               <Button
                 size="sm"
                 onClick={async () => {
-                  clearFeedback();
                   try {
                     const parsed = JSON.parse(config);
                     await api("/api/caddy/config", {
@@ -67,10 +57,10 @@ export function ConfigPage() {
                       json: { config: parsed },
                     });
 
-                    setMessage(t("config.applied"));
+                    toastSuccess(t("config.applied"));
                     await load();
                   } catch (e) {
-                    setError(e instanceof Error ? e.message : String(e));
+                    toastError(e);
                   }
                 }}
               >
@@ -119,20 +109,19 @@ export function ConfigPage() {
                       )
                         return;
 
-                      clearFeedback();
                       try {
                         await api(`/api/snapshots/${s.id}/rollback`, {
                           method: "POST",
                           json: {},
                         });
 
-                        setMessage(
+                        toastSuccess(
                           t("config.rolledBack", { label: `#${s.id}` }),
                         );
 
                         await load();
                       } catch (e) {
-                        setError(e instanceof Error ? e.message : String(e));
+                        toastError(e);
                       }
                     }}
                   >

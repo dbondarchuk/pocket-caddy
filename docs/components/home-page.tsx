@@ -75,10 +75,10 @@ export function HomePage() {
           </div>
           <figure className="hero-shot">
             <Image
-              src="/img/landing/dashboard.png"
+              src="/img/landing/dashboard-app.png"
               alt="Pocket-Caddy dashboard showing Caddy connection status and sites"
               width={2504}
-              height={1105}
+              height={1600}
               priority
               sizes="(max-width: 1200px) 100vw, 72rem"
             />

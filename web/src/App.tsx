@@ -1,6 +1,7 @@
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { Layout } from "@/components/Layout";
 import { SetupShell } from "@/components/SetupShell";
+import { Toaster } from "@/components/Toaster";
 import { Button } from "@/components/ui";
 import { CertsPage } from "@/pages/Certs";
 import { ConfigPage } from "@/pages/Config";
@@ -22,7 +23,12 @@ function LoginScreen() {
   const { t } = useTranslation();
 
   return (
-    <div className="ambient-bg flex min-h-screen flex-col items-center justify-center gap-5 px-4">
+    <div className="backdrop relative isolate flex min-h-screen flex-col items-center justify-center gap-5 px-4">
+      <img
+        src="/backdrop.avif"
+        alt=""
+        className="backdrop-photo pointer-events-none fixed inset-0 -z-10 hidden size-full object-cover md:block"
+      />
       <div className="glass animate-scale w-full max-w-md rounded-2xl border border-border p-8 text-center">
         <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
           <KeyRound className="size-5" />
@@ -53,7 +59,12 @@ function Guard({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="ambient-bg flex min-h-screen items-center justify-center text-muted-foreground">
+      <div className="backdrop relative isolate flex min-h-screen items-center justify-center text-muted-foreground">
+        <img
+          src="/backdrop.avif"
+          alt=""
+          className="backdrop-photo pointer-events-none fixed inset-0 -z-10 hidden size-full object-cover md:block"
+        />
         <Loader2 className="size-5 animate-spin" />
       </div>
     );
@@ -78,6 +89,7 @@ function Guard({ children }: { children: React.ReactNode }) {
 export function App() {
   return (
     <AuthProvider>
+      <Toaster />
       <BrowserRouter>
         <Guard>
           <PendingProvider>

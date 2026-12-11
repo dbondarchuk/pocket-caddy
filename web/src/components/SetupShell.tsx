@@ -11,11 +11,12 @@ export function SetupShell({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
 
   return (
-    <div className="ambient-bg relative min-h-screen overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 opacity-40">
-        <div className="absolute -left-24 top-24 size-72 rounded-full bg-foreground/5 blur-3xl" />
-        <div className="absolute -right-16 bottom-10 size-80 rounded-full bg-foreground/5 blur-3xl" />
-      </div>
+    <div className="backdrop relative isolate min-h-screen overflow-hidden">
+      <img
+        src="/backdrop.avif"
+        alt=""
+        className="backdrop-photo pointer-events-none fixed inset-0 -z-10 hidden size-full object-cover md:block"
+      />
 
       <header className="relative z-10 flex items-center justify-between gap-3 px-5 py-4 md:px-8">
         <div className="animate-slide flex min-w-0 items-center gap-3">

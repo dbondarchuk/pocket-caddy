@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Field, Select } from "./ui";
+import { Field, SelectField } from "./ui";
 
 export type OidcClientOption = {
   id: string;
@@ -37,21 +37,27 @@ export function OidcClientSelect({
 
   return (
     <Field label={resolvedLabel} hint={error ? error : resolvedHint}>
-      <Select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{t("oidcSelect.createNew")}</option>
-        {value && !known ? (
-          <option value={value}>
-            {t("oidcSelect.linked", { id: `${value.slice(0, 8)}…` })}
-          </option>
-        ) : null}
-        {clients.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-            {c.isPublic ? ` ${t("oidcSelect.public")}` : ""} —{" "}
-            {c.id.slice(0, 8)}…
-          </option>
-        ))}
-      </Select>
+      <SelectField
+        value={value}
+        onValueChange={onChange}
+        options={[
+          { value: "", label: t("oidcSelect.createNew") },
+          ...(value && !known
+            ? [
+                {
+                  value,
+                  label: t("oidcSelect.linked", {
+                    id: `${value.slice(0, 8)}…`,
+                  }),
+                },
+              ]
+            : []),
+          ...clients.map((c) => ({
+            value: c.id,
+            label: `${c.name}${c.isPublic ? ` ${t("oidcSelect.public")}` : ""} — ${c.id.slice(0, 8)}…`,
+          })),
+        ]}
+      />
     </Field>
   );
 }

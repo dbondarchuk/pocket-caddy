@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Field, Input, Select } from "./ui";
+import { Field, Input, SelectField } from "./ui";
 
 export type CertMode =
   "new_host" | "existing_host" | "new_wildcard" | "existing_wildcard";
@@ -27,7 +27,8 @@ type DnsProviderOption = {
   id: string;
   name: string;
   configured: boolean;
-  appliedToCaddy: boolean;
+  isDefault?: boolean;
+  appliedToCaddy?: boolean;
   status: string;
 };
 
@@ -155,11 +156,11 @@ export function CertModeSelect({
               : t("certMode.hintNoDns")
         }
       >
-        <Select
+        <SelectField
           value={selectValue}
           disabled={disabled}
-          onChange={(e) => {
-            const opt = options.find((o) => o.id === e.target.value);
+          onValueChange={(next) => {
+            const opt = options.find((o) => o.id === next);
             if (!opt || !opt.available) return;
 
             const nextChallenge: AcmeChallenge =
@@ -173,14 +174,12 @@ export function CertModeSelect({
               challenge: nextChallenge,
             });
           }}
-        >
-          {options.map((o) => (
-            <option key={o.id} value={o.id} disabled={!o.available}>
-              {o.label}
-              {!o.available && o.reason ? ` — ${o.reason}` : ""}
-            </option>
-          ))}
-        </Select>
+          options={options.map((o) => ({
+            value: o.id,
+            disabled: !o.available,
+            label: `${o.label}${!o.available && o.reason ? ` — ${o.reason}` : ""}`,
+          }))}
+        />
       </Field>
 
       {showIssueOptions && isNewMode ? (
@@ -193,21 +192,24 @@ export function CertModeSelect({
                 : t("certMode.challengeHint")
             }
           >
-            <Select
+            <SelectField
               value={challenge}
               disabled={disabled || challengeForcedDns}
-              onChange={(e) =>
+              onValueChange={(next) =>
                 onChange({
                   ...value,
-                  challenge: e.target.value as AcmeChallenge,
+                  challenge: next as AcmeChallenge,
                 })
               }
-            >
-              <option value="dns">{t("certMode.challengeDns")}</option>
-              <option value="http" disabled={challengeForcedDns}>
-                {t("certMode.challengeHttp")}
-              </option>
-            </Select>
+              options={[
+                { value: "dns", label: t("certMode.challengeDns") },
+                {
+                  value: "http",
+                  label: t("certMode.challengeHttp"),
+                  disabled: challengeForcedDns,
+                },
+              ]}
+            />
           </Field>
 
           {challenge === "dns" ? (
@@ -215,28 +217,29 @@ export function CertModeSelect({
               label={t("certMode.dnsProvider")}
               hint={t("certMode.dnsProviderHint")}
             >
-              <Select
+              <SelectField
                 value={value.dnsProviderId}
                 disabled={disabled || configuredDns.length === 0}
-                onChange={(e) =>
-                  onChange({ ...value, dnsProviderId: e.target.value })
+                onValueChange={(next) =>
+                  onChange({ ...value, dnsProviderId: next })
                 }
-              >
-                <option value="">
-                  {configuredDns.length
-                    ? t("certMode.dnsAuto")
-                    : t("certMode.dnsNoneConfigured")}
-                </option>
-                {configuredDns.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.appliedToCaddy ? ` ${t("certMode.dnsApplied")}` : ""}
-                    {p.status === "missing"
-                      ? ` ${t("certMode.dnsModuleMissing")}`
-                      : ""}
-                  </option>
-                ))}
-              </Select>
+                options={[
+                  {
+                    value: "",
+                    label: configuredDns.length
+                      ? t("certMode.dnsAuto")
+                      : t("certMode.dnsNoneConfigured"),
+                  },
+                  ...configuredDns.map((p) => ({
+                    value: p.id,
+                    label: `${p.name}${p.isDefault ? ` ${t("certMode.dnsApplied")}` : ""}${
+                      p.status === "missing"
+                        ? ` ${t("certMode.dnsModuleMissing")}`
+                        : ""
+                    }`,
+                  })),
+                ]}
+              />
             </Field>
           ) : null}
 

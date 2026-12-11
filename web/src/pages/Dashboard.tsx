@@ -1,12 +1,6 @@
-import {
-  Alert,
-  Badge,
-  Card,
-  CardBody,
-  CardHeader,
-  PageHeader,
-} from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
+import { toastError } from "@/lib/toast";
 import {
   Activity,
   ArrowRight,
@@ -41,15 +35,26 @@ type Dashboard = {
 export function DashboardPage() {
   const { t } = useTranslation();
   const [data, setData] = useState<Dashboard | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     api<Dashboard>("/api/dashboard")
       .then(setData)
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => {
+        setFailed(true);
+        toastError(e);
+      });
   }, []);
 
-  if (error) return <Alert tone="danger">{error}</Alert>;
+  if (!data && failed) {
+    return (
+      <PageHeader
+        title={t("dashboard.title")}
+        description={t("dashboard.description")}
+      />
+    );
+  }
+
   if (!data) {
     return (
       <p className="animate-pulse text-muted-foreground">

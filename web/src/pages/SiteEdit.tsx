@@ -30,17 +30,20 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Checkbox,
   Field,
   Input,
+  Label,
   PageHeader,
-  Select,
+  SelectField,
   SwitchRow,
 } from "@/components/ui";
 import { UpstreamField } from "@/components/UpstreamField";
 import { api } from "@/lib/api";
+import { toastError, toastSuccess } from "@/lib/toast";
 import { parseUpstream } from "@/lib/upstream";
 import { ArrowLeft, Check, Copy, ExternalLink } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -181,9 +184,7 @@ export function SiteEditPage() {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const errorRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [groups, setGroups] = useState<PocketGroup[]>([]);
@@ -198,8 +199,6 @@ export function SiteEditPage() {
   const [storedCertMode, setStoredCertMode] = useState<CertMode>("new_host");
   const [defaultAcmeEmail, setDefaultAcmeEmail] = useState("");
   const [certBusy, setCertBusy] = useState(false);
-  const [certMessage, setCertMessage] = useState<string | null>(null);
-  const [certError, setCertError] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [hostnameCopied, setHostnameCopied] = useState(false);
@@ -235,12 +234,9 @@ export function SiteEditPage() {
         setPocketIdClientId(meta.pocketIdClientId);
         setInitialAuthMode(meta.authMode || "none");
         setError(null);
-        setMessage(null);
-        setCertError(null);
-        setCertMessage(null);
         setCreatedSecret(null);
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => toastError(e))
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -252,7 +248,6 @@ export function SiteEditPage() {
 
   function patchDraft(partial: Partial<SiteDraft>) {
     setDraft((prev) => (prev ? { ...prev, ...partial } : prev));
-    setMessage(null);
   }
 
   function discard() {
@@ -267,7 +262,6 @@ export function SiteEditPage() {
     });
 
     setError(null);
-    setMessage(null);
     setCreatedSecret(null);
   }
 
@@ -275,8 +269,6 @@ export function SiteEditPage() {
     if (!id || !draft) return;
 
     setCertBusy(true);
-    setCertError(null);
-    setCertMessage(null);
     try {
       const dnsProviderId = dnsProviderIdForApi(certModeValue);
       const result = await api<{ meta?: SiteMeta }>(`/api/sites/${id}`, {
@@ -315,9 +307,9 @@ export function SiteEditPage() {
         );
       }
 
-      setCertMessage(t("certMode.applied"));
+      toastSuccess(t("certMode.applied"));
     } catch (e) {
-      setCertError(e instanceof Error ? e.message : String(e));
+      toastError(e);
     } finally {
       setCertBusy(false);
     }
@@ -328,7 +320,6 @@ export function SiteEditPage() {
 
     setBusy(true);
     setError(null);
-    setMessage(null);
     setCreatedSecret(null);
     try {
       const result = await api<{
@@ -396,19 +387,13 @@ export function SiteEditPage() {
 
       if (result.oidcClientSecret) {
         setCreatedSecret(result.oidcClientSecret);
-        setMessage(t("siteForm.updatedSecret"));
+        toastSuccess(t("siteForm.updatedSecret"));
       } else {
-        setMessage(t("siteForm.updated"));
+        toastSuccess(t("siteForm.updated"));
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setError(msg || t("siteForm.updateFailed"));
-      requestAnimationFrame(() => {
-        errorRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "nearest",
-        });
-      });
     } finally {
       setBusy(false);
     }
@@ -429,7 +414,7 @@ export function SiteEditPage() {
         state: { message: t("siteForm.deletedNav") },
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      toastError(e);
       setDeleting(false);
     }
   }
@@ -484,7 +469,6 @@ export function SiteEditPage() {
         }
       />
 
-      {message ? <Alert tone="success">{message}</Alert> : null}
       {createdSecret ? (
         <Alert tone="success">
           <p className="font-medium">{t("siteForm.oidcSecretTitle")}</p>
@@ -498,16 +482,6 @@ export function SiteEditPage() {
           description={t("siteForm.nameCardHintEdit")}
         />
         <CardBody>
-          {error && !dirty ? (
-            <div ref={errorRef} className="mb-4">
-              <Alert tone="danger">
-                <p className="font-medium">{t("siteForm.couldNotSave")}</p>
-                <p className="mt-1 whitespace-pre-wrap wrap-break-word text-sm">
-                  {error}
-                </p>
-              </Alert>
-            </div>
-          ) : null}
           <div className="mb-5">
             <SiteIconPicker
               value={{
@@ -538,13 +512,14 @@ export function SiteEditPage() {
         <CardHeader title={t("siteForm.details")} />
         <CardBody>
           <Field label={t("siteForm.kind")}>
-            <Select
+            <SelectField
               value={draft.kind}
-              onChange={(e) => patchDraft({ kind: e.target.value as SiteKind })}
-            >
-              <option value="proxy">{t("siteForm.kindProxy")}</option>
-              <option value="redirect">{t("siteForm.kindRedirect")}</option>
-            </Select>
+              onValueChange={(next) => patchDraft({ kind: next as SiteKind })}
+              options={[
+                { value: "proxy", label: t("siteForm.kindProxy") },
+                { value: "redirect", label: t("siteForm.kindRedirect") },
+              ]}
+            />
           </Field>
           <div className="grid gap-4 md:grid-cols-2">
             <Field
@@ -597,20 +572,20 @@ export function SiteEditPage() {
                 }
               />
               <Field label={t("siteForm.statusCode")}>
-                <Select
+                <SelectField
                   value={String(draft.redirectStatusCode)}
-                  onChange={(e) =>
+                  onValueChange={(next) =>
                     patchDraft({
-                      redirectStatusCode: Number(e.target.value) as
-                        301 | 302 | 307 | 308,
+                      redirectStatusCode: Number(next) as 301 | 302 | 307 | 308,
                     })
                   }
-                >
-                  <option value="301">{t("siteForm.status301")}</option>
-                  <option value="302">{t("siteForm.status302")}</option>
-                  <option value="307">{t("siteForm.status307")}</option>
-                  <option value="308">{t("siteForm.status308")}</option>
-                </Select>
+                  options={[
+                    { value: "301", label: t("siteForm.status301") },
+                    { value: "302", label: t("siteForm.status302") },
+                    { value: "307", label: t("siteForm.status307") },
+                    { value: "308", label: t("siteForm.status308") },
+                  ]}
+                />
               </Field>
             </div>
           ) : null}
@@ -630,16 +605,6 @@ export function SiteEditPage() {
             description={t("certMode.cardHint")}
           />
           <CardBody>
-            {certError ? (
-              <div className="mb-4">
-                <Alert tone="danger">{certError}</Alert>
-              </div>
-            ) : null}
-            {certMessage ? (
-              <div className="mb-4">
-                <Alert tone="success">{certMessage}</Alert>
-              </div>
-            ) : null}
             <p className="mb-3 text-xs text-muted-foreground">
               {t("certMode.currentMode", { mode: storedCertMode })}
             </p>
@@ -745,18 +710,17 @@ export function SiteEditPage() {
           />
           <CardBody>
             <Field label={t("siteForm.authMode")}>
-              <Select
+              <SelectField
                 value={draft.authMode}
-                onChange={(e) =>
-                  patchDraft({ authMode: e.target.value as AuthMode })
+                onValueChange={(next) =>
+                  patchDraft({ authMode: next as AuthMode })
                 }
-              >
-                <option value="none">{t("siteForm.authNone")}</option>
-                <option value="app_oidc">{t("siteForm.authAppOidc")}</option>
-                <option value="forward_auth">
-                  {t("siteForm.authForward")}
-                </option>
-              </Select>
+                options={[
+                  { value: "none", label: t("siteForm.authNone") },
+                  { value: "app_oidc", label: t("siteForm.authAppOidc") },
+                  { value: "forward_auth", label: t("siteForm.authForward") },
+                ]}
+              />
             </Field>
 
             {pocketIdClientId ? (
@@ -776,17 +740,21 @@ export function SiteEditPage() {
               <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
                 {!pocketIdClientId ? (
                   <>
-                    <label className="flex cursor-pointer items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        className="size-4 rounded border-input"
+                    <div className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        id="edit-bootstrap-oidc"
                         checked={draft.bootstrapOidc}
-                        onChange={(e) =>
-                          patchDraft({ bootstrapOidc: e.target.checked })
+                        onCheckedChange={(checked) =>
+                          patchDraft({ bootstrapOidc: checked === true })
                         }
                       />
-                      {t("siteForm.bootstrapOidc")}
-                    </label>
+                      <Label
+                        htmlFor="edit-bootstrap-oidc"
+                        className="font-normal"
+                      >
+                        {t("siteForm.bootstrapOidc")}
+                      </Label>
+                    </div>
                     {draft.bootstrapOidc ? (
                       <Field label={t("siteForm.callbacks")}>
                         <StringListEditor
@@ -817,22 +785,17 @@ export function SiteEditPage() {
                   }
                 />
                 <Field label={t("siteForm.protectMode")}>
-                  <Select
+                  <SelectField
                     value={draft.protectMode}
-                    onChange={(e) =>
-                      patchDraft({
-                        protectMode: e.target.value as ProtectMode,
-                      })
+                    onValueChange={(next) =>
+                      patchDraft({ protectMode: next as ProtectMode })
                     }
-                  >
-                    <option value="all">{t("siteForm.protectAll")}</option>
-                    <option value="include">
-                      {t("siteForm.protectInclude")}
-                    </option>
-                    <option value="exclude">
-                      {t("siteForm.protectExclude")}
-                    </option>
-                  </Select>
+                    options={[
+                      { value: "all", label: t("siteForm.protectAll") },
+                      { value: "include", label: t("siteForm.protectInclude") },
+                      { value: "exclude", label: t("siteForm.protectExclude") },
+                    ]}
+                  />
                 </Field>
                 {draft.protectMode !== "all" ? (
                   <Field

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Sans, Geist_Mono } from "next/font/google";
+import { DM_Sans, JetBrains_Mono, Young_Serif } from "next/font/google";
 import "nextra-theme-docs/style.css";
 import { Head } from "nextra/components";
 import type { ReactNode } from "react";
@@ -10,7 +10,13 @@ const dmSans = DM_Sans({
   variable: "--font-sans",
 });
 
-const geistMono = Geist_Mono({
+const youngSerif = Young_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-display",
+});
+
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
 });
@@ -42,7 +48,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" dir="ltr" suppressHydrationWarning>
       <Head />
-      <body className={`${dmSans.variable} ${geistMono.variable}`}>
+      <body
+        className={`${dmSans.variable} ${youngSerif.variable} ${jetbrainsMono.variable}`}
+      >
         {children}
       </body>
     </html>

@@ -7,11 +7,12 @@ import {
   CardBody,
   Field,
   Input,
-  Select,
+  SelectField,
   Textarea,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { toastError, toastSuccess } from "@/lib/toast";
 import { useAuth } from "@/state/auth";
 import {
   Check,
@@ -60,8 +61,7 @@ export function OnboardingPage() {
   };
 
   const [state, setState] = useState<Onboarding | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [caddyTab, setCaddyTab] = useState<"existing" | "bootstrap">(
     "existing",
@@ -231,7 +231,7 @@ export function OnboardingPage() {
         const params = new URLSearchParams(window.location.search);
         if (params.get("setup_auth") === "verified") {
           setAuthVerified(true);
-          setMessage(
+          toastSuccess(
             t("onboarding.auth.verified", {
               client: "",
             }),
@@ -240,7 +240,10 @@ export function OnboardingPage() {
           window.history.replaceState({}, "", "/");
         }
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => {
+        setLoadFailed(true);
+        toastError(e);
+      });
   }, [t]);
 
   // Groups live in React state after Pocket ID validate; reload them on auth
@@ -289,8 +292,6 @@ export function OnboardingPage() {
     });
 
     setState(next);
-    setMessage(null);
-    setError(null);
   }
 
   async function finishSetup(enableAuth = false) {
@@ -308,13 +309,15 @@ export function OnboardingPage() {
       markSetupComplete();
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      toastError(e);
     } finally {
       setBusy(false);
     }
   }
 
-  if (!state && !error) {
+  if (!state) {
+    if (loadFailed) return null;
+
     return (
       <div className="flex justify-center py-20 text-muted-foreground">
         <Loader2 className="size-5 animate-spin" />
@@ -387,9 +390,6 @@ export function OnboardingPage() {
           })}
         </ol>
       </div>
-
-      {error ? <Alert tone="danger">{error}</Alert> : null}
-      {message ? <Alert tone="success">{message}</Alert> : null}
 
       <Card className="animate-rise overflow-hidden">
         {state?.step === "welcome" && (
@@ -491,7 +491,6 @@ export function OnboardingPage() {
                   loading={busy}
                   onClick={async () => {
                     setBusy(true);
-                    setError(null);
                     try {
                       const diag = await api<{
                         ok: boolean;
@@ -513,7 +512,7 @@ export function OnboardingPage() {
                           diag.error || t("common.connectionFailed"),
                         );
 
-                      setMessage(
+                      toastSuccess(
                         t("onboarding.caddy.connected", {
                           version: diag.version,
                         }),
@@ -521,7 +520,7 @@ export function OnboardingPage() {
 
                       await setStep("pocketid", { caddyConnected: true });
                     } catch (e) {
-                      setError(e instanceof Error ? e.message : String(e));
+                      toastError(e);
                     } finally {
                       setBusy(false);
                     }
@@ -562,19 +561,22 @@ export function OnboardingPage() {
                       : t("onboarding.caddy.identityModeAcmeHint")
                   }
                 >
-                  <Select
+                  <SelectField
                     value={identityMode}
-                    onChange={(e) =>
-                      setIdentityMode(e.target.value as "internal" | "acme")
+                    onValueChange={(next) =>
+                      setIdentityMode(next as "internal" | "acme")
                     }
-                  >
-                    <option value="internal">
-                      {t("onboarding.caddy.identityInternal")}
-                    </option>
-                    <option value="acme">
-                      {t("onboarding.caddy.identityAcme")}
-                    </option>
-                  </Select>
+                    options={[
+                      {
+                        value: "internal",
+                        label: t("onboarding.caddy.identityInternal"),
+                      },
+                      {
+                        value: "acme",
+                        label: t("onboarding.caddy.identityAcme"),
+                      },
+                    ]}
+                  />
                 </Field>
 
                 <Field
@@ -627,7 +629,6 @@ export function OnboardingPage() {
                   disabled={identityMode === "acme" && !acmeEmail.trim()}
                   onClick={async () => {
                     setBusy(true);
-                    setError(null);
                     try {
                       const result = await api<{
                         caddyJson: unknown;
@@ -652,9 +653,9 @@ export function OnboardingPage() {
                       setHasSavedClientCreds(true);
                       setBootstrapTest(null);
                       setBootstrapCa("");
-                      setMessage(t("onboarding.caddy.bootstrapGenerated"));
+                      toastSuccess(t("onboarding.caddy.bootstrapGenerated"));
                     } catch (e) {
-                      setError(e instanceof Error ? e.message : String(e));
+                      toastError(e);
                     } finally {
                       setBusy(false);
                     }
@@ -806,7 +807,6 @@ export function OnboardingPage() {
                           variant={bootstrapTest?.ok ? "secondary" : "default"}
                           onClick={async () => {
                             setBusy(true);
-                            setError(null);
                             setBootstrapTest(null);
                             try {
                               const url =
@@ -839,8 +839,7 @@ export function OnboardingPage() {
 
                               setBootstrapTest(diag);
                               if (diag.ok) {
-                                setError(null);
-                                setMessage(
+                                toastSuccess(
                                   t("onboarding.caddy.connected", {
                                     version: diag.version,
                                   }),
@@ -964,7 +963,6 @@ export function OnboardingPage() {
                   loading={busy}
                   onClick={async () => {
                     setBusy(true);
-                    setError(null);
                     try {
                       const result = await api<{
                         ok: boolean;
@@ -982,10 +980,10 @@ export function OnboardingPage() {
                       if (!result.ok) throw new Error(result.error || "Failed");
 
                       setGroups(result.groups || []);
-                      setMessage(t("onboarding.pocketid.connected"));
+                      toastSuccess(t("onboarding.pocketid.connected"));
                       await setStep("auth", { pocketIdConnected: true });
                     } catch (e) {
-                      setError(e instanceof Error ? e.message : String(e));
+                      toastError(e);
                     } finally {
                       setBusy(false);
                     }
@@ -1016,7 +1014,6 @@ export function OnboardingPage() {
                   loading={busy}
                   onClick={async () => {
                     setBusy(true);
-                    setError(null);
                     try {
                       await api("/api/pocketid/provision-proxy", {
                         method: "POST",
@@ -1026,12 +1023,12 @@ export function OnboardingPage() {
                         },
                       });
 
-                      setMessage(t("onboarding.pocketid.proxyProvisioned"));
+                      toastSuccess(t("onboarding.pocketid.proxyProvisioned"));
 
                       setPocketUrl(`https://${publicHostname}`);
                       setPocketTab("existing");
                     } catch (e) {
-                      setError(e instanceof Error ? e.message : String(e));
+                      toastError(e);
                     } finally {
                       setBusy(false);
                     }
@@ -1073,17 +1070,17 @@ export function OnboardingPage() {
             />
 
             <Field label={t("onboarding.auth.allowedGroup")}>
-              <Select
+              <SelectField
                 value={selectedGroup}
-                onChange={(e) => setSelectedGroup(e.target.value)}
-              >
-                <option value="">{t("onboarding.auth.anyUser")}</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.friendlyName || g.name}
-                  </option>
-                ))}
-              </Select>
+                onValueChange={setSelectedGroup}
+                options={[
+                  { value: "", label: t("onboarding.auth.anyUser") },
+                  ...groups.map((g) => ({
+                    value: g.id,
+                    label: g.friendlyName || g.name,
+                  })),
+                ]}
+              />
             </Field>
 
             <div className="grid gap-2">
@@ -1093,7 +1090,6 @@ export function OnboardingPage() {
                     loading={busy}
                     onClick={async () => {
                       setBusy(true);
-                      setError(null);
                       try {
                         let list = groups;
                         if (!list.length) {
@@ -1127,7 +1123,7 @@ export function OnboardingPage() {
                           oidcLinked: true,
                         });
 
-                        setMessage(
+                        toastSuccess(
                           result.reused
                             ? t("onboarding.auth.linkedExisting", {
                                 uri: result.redirectUri ?? "added",
@@ -1137,7 +1133,7 @@ export function OnboardingPage() {
                               }),
                         );
                       } catch (e) {
-                        setError(e instanceof Error ? e.message : String(e));
+                        toastError(e);
                       } finally {
                         setBusy(false);
                       }

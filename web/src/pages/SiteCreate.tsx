@@ -28,25 +28,26 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Checkbox,
   Field,
   Input,
+  Label,
   PageHeader,
-  Select,
+  SelectField,
   SwitchRow,
 } from "@/components/ui";
 import { UpstreamField } from "@/components/UpstreamField";
 import { api } from "@/lib/api";
+import { toastError } from "@/lib/toast";
 import { parseUpstream } from "@/lib/upstream";
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
 export function SiteCreatePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const errorRef = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [groups, setGroups] = useState<PocketGroup[]>([]);
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
@@ -116,7 +117,6 @@ export function SiteCreatePage() {
 
   async function submit() {
     setBusy(true);
-    setError(null);
     setCreatedSecret(null);
     try {
       const dnsProviderId = flags.sslEnabled
@@ -186,13 +186,7 @@ export function SiteCreatePage() {
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      setError(message || t("siteForm.createFailed"));
-      requestAnimationFrame(() => {
-        errorRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "nearest",
-        });
-      });
+      toastError(message || t("siteForm.createFailed"));
     } finally {
       setBusy(false);
     }
@@ -234,16 +228,6 @@ export function SiteCreatePage() {
           description={t("siteForm.nameCardHint")}
         />
         <CardBody>
-          {error ? (
-            <div ref={errorRef} className="mb-4">
-              <Alert tone="danger">
-                <p className="font-medium">{t("siteForm.couldNotCreate")}</p>
-                <p className="mt-1 whitespace-pre-wrap wrap-break-word text-sm">
-                  {error}
-                </p>
-              </Alert>
-            </div>
-          ) : null}
           <div className="mb-5">
             <SiteIconPicker
               value={{ iconUrl, darkIconUrl }}
@@ -269,13 +253,14 @@ export function SiteCreatePage() {
         <CardHeader title={t("siteForm.details")} />
         <CardBody>
           <Field label={t("siteForm.kind")}>
-            <Select
+            <SelectField
               value={kind}
-              onChange={(e) => setKind(e.target.value as "proxy" | "redirect")}
-            >
-              <option value="proxy">{t("siteForm.kindProxy")}</option>
-              <option value="redirect">{t("siteForm.kindRedirect")}</option>
-            </Select>
+              onValueChange={(next) => setKind(next as "proxy" | "redirect")}
+              options={[
+                { value: "proxy", label: t("siteForm.kindProxy") },
+                { value: "redirect", label: t("siteForm.kindRedirect") },
+              ]}
+            />
           </Field>
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -313,19 +298,18 @@ export function SiteCreatePage() {
                 onChange={setRedirectPreservePath}
               />
               <Field label={t("siteForm.statusCode")}>
-                <Select
+                <SelectField
                   value={String(redirectStatusCode)}
-                  onChange={(e) =>
-                    setRedirectStatusCode(
-                      Number(e.target.value) as 301 | 302 | 307 | 308,
-                    )
+                  onValueChange={(next) =>
+                    setRedirectStatusCode(Number(next) as 301 | 302 | 307 | 308)
                   }
-                >
-                  <option value="301">{t("siteForm.status301")}</option>
-                  <option value="302">{t("siteForm.status302")}</option>
-                  <option value="307">{t("siteForm.status307")}</option>
-                  <option value="308">{t("siteForm.status308")}</option>
-                </Select>
+                  options={[
+                    { value: "301", label: t("siteForm.status301") },
+                    { value: "302", label: t("siteForm.status302") },
+                    { value: "307", label: t("siteForm.status307") },
+                    { value: "308", label: t("siteForm.status308") },
+                  ]}
+                />
               </Field>
             </div>
           ) : null}
@@ -393,31 +377,37 @@ export function SiteCreatePage() {
               </details>
 
               <Field label={t("siteForm.authMode")}>
-                <Select
+                <SelectField
                   value={authMode}
-                  onChange={(e) =>
-                    setAuthMode(e.target.value as typeof authMode)
-                  }
-                >
-                  <option value="none">{t("siteForm.authNone")}</option>
-                  <option value="app_oidc">{t("siteForm.authAppOidc")}</option>
-                  <option value="forward_auth">
-                    {t("siteForm.authForward")}
-                  </option>
-                </Select>
+                  onValueChange={(next) => setAuthMode(next as typeof authMode)}
+                  options={[
+                    { value: "none", label: t("siteForm.authNone") },
+                    { value: "app_oidc", label: t("siteForm.authAppOidc") },
+                    {
+                      value: "forward_auth",
+                      label: t("siteForm.authForward"),
+                    },
+                  ]}
+                />
               </Field>
 
               {authMode === "app_oidc" ? (
                 <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="size-4 rounded border-input"
+                  <div className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      id="create-bootstrap-oidc"
                       checked={bootstrapOidc}
-                      onChange={(e) => setBootstrapOidc(e.target.checked)}
+                      onCheckedChange={(checked) =>
+                        setBootstrapOidc(checked === true)
+                      }
                     />
-                    {t("siteForm.bootstrapOidc")}
-                  </label>
+                    <Label
+                      htmlFor="create-bootstrap-oidc"
+                      className="font-normal"
+                    >
+                      {t("siteForm.bootstrapOidc")}
+                    </Label>
+                  </div>
                   {bootstrapOidc ? (
                     <Field label={t("siteForm.callbacks")}>
                       <StringListEditor
@@ -438,20 +428,23 @@ export function SiteCreatePage() {
                     onChange={setPocketIdClientId}
                   />
                   <Field label={t("siteForm.protectMode")}>
-                    <Select
+                    <SelectField
                       value={protectMode}
-                      onChange={(e) =>
-                        setProtectMode(e.target.value as typeof protectMode)
+                      onValueChange={(next) =>
+                        setProtectMode(next as typeof protectMode)
                       }
-                    >
-                      <option value="all">{t("siteForm.protectAll")}</option>
-                      <option value="include">
-                        {t("siteForm.protectInclude")}
-                      </option>
-                      <option value="exclude">
-                        {t("siteForm.protectExclude")}
-                      </option>
-                    </Select>
+                      options={[
+                        { value: "all", label: t("siteForm.protectAll") },
+                        {
+                          value: "include",
+                          label: t("siteForm.protectInclude"),
+                        },
+                        {
+                          value: "exclude",
+                          label: t("siteForm.protectExclude"),
+                        },
+                      ]}
+                    />
                   </Field>
                   {protectMode !== "all" ? (
                     <Field
@@ -504,11 +497,6 @@ export function SiteCreatePage() {
               {t("common.cancel")}
             </Button>
           </div>
-          {error ? (
-            <p className="mt-3 text-sm text-destructive">
-              {t("siteForm.createFailedBanner")}
-            </p>
-          ) : null}
         </CardBody>
       </Card>
     </div>

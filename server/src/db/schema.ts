@@ -122,10 +122,16 @@ export const sitesMeta = sqliteTable("sites_meta", {
 
 export const dnsProviders = sqliteTable("dns_providers", {
   id: text("id").primaryKey(),
+  /** Catalog id: cloudflare, porkbun, … */
+  kind: text("kind").notNull().default(""),
+  /** User-facing label. Several rows may share a kind. */
   name: text("name").notNull(),
   module: text("module").notNull(),
   configJson: text("config_json").notNull().default("{}"),
   hasSecrets: integer("has_secrets", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  isDefault: integer("is_default", { mode: "boolean" })
     .notNull()
     .default(false),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })

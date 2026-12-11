@@ -1,6 +1,5 @@
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -11,8 +10,9 @@ import {
   Switch,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { toastError, toastSuccess } from "@/lib/toast";
 import { Globe2, Plus, Search, Settings2, Trash2, Upload } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
@@ -65,10 +65,7 @@ export function SitesPage() {
   );
 
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(
-    (location.state as { message?: string } | null)?.message ?? null,
-  );
+  const toastedNav = useRef<string | null>(null);
 
   const [devMode, setDevMode] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
@@ -86,7 +83,15 @@ export function SitesPage() {
   }
 
   useEffect(() => {
-    load().catch((e: Error) => setError(e.message));
+    const text = (location.state as { message?: string } | null)?.message;
+    if (text && toastedNav.current !== text) {
+      toastedNav.current = text;
+      toastSuccess(text);
+    }
+  }, [location.state]);
+
+  useEffect(() => {
+    load().catch((e: Error) => toastError(e));
     api<{ status: string; dev?: boolean }>("/api/health")
       .then((h) => setDevMode(Boolean(h.dev)))
       .catch(() => setDevMode(import.meta.env.DEV));
@@ -132,7 +137,7 @@ export function SitesPage() {
     setDeleteError(null);
     try {
       await api(`/api/sites/${deleteTarget.id}`, { method: "DELETE" });
-      setMessage(t("sites.deleted", { hostname: deleteTarget.hostname }));
+      toastSuccess(t("sites.deleted", { hostname: deleteTarget.hostname }));
 
       setDeleteTarget(null);
       await load();
@@ -148,7 +153,6 @@ export function SitesPage() {
     if (!manageId) return;
 
     setTogglingId(manageId);
-    setError(null);
     // Optimistic update
     setSites((prev) =>
       prev.map((s) =>
@@ -164,13 +168,13 @@ export function SitesPage() {
         json: { enabled },
       });
 
-      setMessage(
+      toastSuccess(
         enabled
           ? t("sites.enabledMsg", { hostname: site.meta?.hostname ?? "" })
           : t("sites.disabledMsg", { hostname: site.meta?.hostname ?? "" }),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      toastError(e);
       await load().catch(() => undefined);
     } finally {
       setTogglingId(null);
@@ -197,17 +201,16 @@ export function SitesPage() {
 
                   void (async () => {
                     setDeletingAll(true);
-                    setError(null);
                     try {
                       const result = await api<{ deleted: number }>(
                         "/api/sites",
                         { method: "DELETE", json: {} },
                       );
 
-                      setMessage(`Deleted ${result.deleted} site(s)`);
+                      toastSuccess(`Deleted ${result.deleted} site(s)`);
                       await load();
                     } catch (e) {
-                      setError(e instanceof Error ? e.message : String(e));
+                      toastError(e);
                     } finally {
                       setDeletingAll(false);
                     }
@@ -226,10 +229,7 @@ export function SitesPage() {
         }
       />
 
-      {error ? <Alert tone="danger">{error}</Alert> : null}
-      {message ? <Alert tone="success">{message}</Alert> : null}
-
-      <Card>
+      <Card className="gap-2">
         <CardHeader
           title={t("sites.current")}
           icon={<Globe2 className="size-4" />}

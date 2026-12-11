@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @custom-variant dark (&:not([data-theme="light"] *));
 
@@ -24,6 +25,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-success: var(--success);
@@ -51,6 +54,7 @@
 
 /* Dark is the default, matching Pocket ID v3's Mono theme. Light is opt-in via data-theme="light". */
 :root {
+  --shell-bg: #1a1a1a;
   --radius: 12px;
   --rise: 4px;
   --background: #000000;
@@ -71,6 +75,10 @@
   --border: #1f1f1f;
   --input: #1f1f1f;
   --ring: #ededed;
+  --popover: #232323;
+  --popover-foreground: #ededed;
+  --color-popover: #232323;
+  --color-popover-foreground: #ededed;
   --sidebar: #0a0a0a;
   --sidebar-foreground: #ededed;
   --success: #54b66e;
@@ -83,11 +91,13 @@
   --inverse-muted: #b5b5b5;
   --inverse-hover: #2e2e2e;
   --inverse-border: #333333;
-  --elevation-overlay: 0 2px 4px rgb(0 0 0 / 0.4), 0 16px 40px -8px rgb(0 0 0 / 0.7);
+  --elevation-overlay:
+    0 2px 4px rgb(0 0 0 / 0.4), 0 16px 40px -8px rgb(0 0 0 / 0.7);
   color-scheme: dark;
 }
 
 [data-theme="light"] {
+  --shell-bg: #f0f0f0;
   --background: #ffffff;
   --foreground: #0a0a0a;
   --surface: #ffffff;
@@ -106,6 +116,10 @@
   --border: #e8e8e8;
   --input: #e8e8e8;
   --ring: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #0a0a0a;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
   --success: #319751;
@@ -158,7 +172,105 @@ button:disabled,
   cursor: not-allowed;
 }
 
-/* Flat canvas, matching Pocket ID v3. */
+/* Pocket ID's default backdrop shell: photo behind a glass sidebar and a rounded page panel. */
+body:has(.backdrop) {
+  background: var(--shell-bg);
+}
+
+.backdrop {
+  --shell-bg: #1a1a1a;
+  --surface: #111111;
+  --sidebar: #161616;
+  /* Theme colors are baked onto --color-*, so override those, not only the raw tokens. */
+  --color-surface: #111111;
+  --color-sidebar: #161616;
+  --color-card: #232323;
+  --border: rgb(255 255 255 / 0.1);
+}
+
+.backdrop-photo {
+  filter: brightness(0.55);
+}
+
+.backdrop-sidebar {
+  --fill-hover: rgb(255 255 255 / 0.07);
+  --fill-muted: rgb(255 255 255 / 0.07);
+  --fill-selected: rgb(255 255 255 / 0.11);
+  --color-fill-hover: var(--fill-hover);
+  --color-fill-selected: var(--fill-selected);
+  --border: rgb(255 255 255 / 0.08);
+  --muted-foreground: color-mix(
+    in oklab,
+    var(--foreground) 75%,
+    var(--sidebar)
+  );
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 16px 40px -16px #000;
+}
+
+.backdrop-panel {
+  background: #111111;
+}
+
+@media (min-width: 768px) {
+  .backdrop-panel {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.08),
+      0 24px 48px -12px #000;
+  }
+}
+
+[data-theme="light"] .backdrop {
+  --shell-bg: #f0f0f0;
+  --surface: #ffffff;
+  --sidebar: #fafafa;
+  --color-surface: #ffffff;
+  --color-sidebar: #fafafa;
+  --color-card: #ffffff;
+  --border: rgb(0 0 0 / 0.09);
+}
+
+[data-theme="light"] .backdrop-panel {
+  background: #ffffff;
+}
+
+/* Dialogs portal outside the shell, so give them the same border the shell uses.
+   Switch tracks and rows read that token for their outline. */
+[data-slot="dialog-content"] {
+  --border: rgb(255 255 255 / 0.12);
+  --color-border: rgb(255 255 255 / 0.12);
+}
+
+[data-theme="light"] [data-slot="dialog-content"] {
+  --border: rgb(0 0 0 / 0.1);
+  --color-border: rgb(0 0 0 / 0.1);
+}
+
+[data-theme="light"] .backdrop-photo {
+  filter: none;
+}
+
+[data-theme="light"] .backdrop-sidebar {
+  --fill-hover: rgb(0 0 0 / 0.05);
+  --fill-muted: rgb(0 0 0 / 0.05);
+  --fill-selected: rgb(0 0 0 / 0.08);
+  --color-fill-hover: var(--fill-hover);
+  --color-fill-selected: var(--fill-selected);
+  --border: rgb(0 0 0 / 0.08);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.5),
+    0 16px 40px -16px rgb(0 0 0 / 0.2);
+}
+
+@media (min-width: 768px) {
+  [data-theme="light"] .backdrop-panel {
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.06),
+      0 24px 48px -12px rgb(0 0 0 / 0.25);
+  }
+}
+
 .ambient-bg {
   background: var(--background);
 }
@@ -280,6 +392,42 @@ button:disabled,
   animation: rise-in var(--dur-slow) var(--ease-out) both;
 }
 
+/* Page switches crossfade only the content. The shell stays put. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+.settings-content {
+  view-transition-name: settings-content;
+}
+
+/* Semibold label is reserved in the same cell so the row width stays put. */
+.nav-row:not([aria-current="page"]) .nav-row-strong,
+.nav-row[aria-current="page"] .nav-row-plain {
+  visibility: hidden;
+}
+
+::view-transition-old(settings-content) {
+  animation: 120ms ease-out both vt-fade-out;
+}
+
+::view-transition-new(settings-content) {
+  animation: 180ms ease-out both vt-fade-in;
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .animate-fade {
   animation: fade-in var(--dur-base) var(--ease-out) both;
 }
@@ -318,6 +466,11 @@ button:disabled,
   animation-delay: 200ms;
 }
 
+[data-sonner-toaster],
+[data-sonner-toast] {
+  font-family: var(--font-sans);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
   .animate-fade,
@@ -330,5 +483,14 @@ button:disabled,
     animation: none !important;
     transition: none !important;
     transform: none !important;
+  }
+
+  .nav-indicator {
+    transition: none !important;
+  }
+
+  ::view-transition-old(settings-content),
+  ::view-transition-new(settings-content) {
+    animation: none;
   }
 }

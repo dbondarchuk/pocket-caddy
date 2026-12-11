@@ -1,5 +1,6 @@
-import { Alert, Badge, Card, CardBody, CardHeader } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader } from "@/components/ui";
 import { api } from "@/lib/api";
+import { toastError } from "@/lib/toast";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -20,15 +21,27 @@ type CertsResponse = {
 export function CertsPage() {
   const { t } = useTranslation();
   const [data, setData] = useState<CertsResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     api<CertsResponse>("/api/certs")
       .then(setData)
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => {
+        setFailed(true);
+        toastError(e);
+      });
   }, []);
 
-  if (error) return <Alert tone="danger">{error}</Alert>;
+  if (!data && failed) {
+    return (
+      <div>
+        <h1 className="font-display text-[28px] leading-9 font-normal tracking-[-0.015em]">
+          {t("certs.title")}
+        </h1>
+      </div>
+    );
+  }
+
   if (!data)
     return <p className="text-muted-foreground">{t("certs.loading")}</p>;
 

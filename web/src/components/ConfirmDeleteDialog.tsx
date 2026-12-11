@@ -1,7 +1,16 @@
-import { Button, Field, Input } from "@/components/ui";
-import { Check, Copy, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
-import { createPortal } from "react-dom";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  Input,
+} from "@/components/ui";
+import { Check, Copy } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function ConfirmDeleteDialog({
@@ -29,7 +38,6 @@ export function ConfirmDeleteDialog({
   const { t } = useTranslation();
   const resolvedTitle = title ?? t("deleteDialog.title");
   const resolvedDescription = description ?? t("deleteDialog.description");
-  const titleId = useId();
   const [typed, setTyped] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -46,24 +54,6 @@ export function ConfirmDeleteDialog({
     const timer = window.setTimeout(() => setCopied(false), 1600);
     return () => window.clearTimeout(timer);
   }, [copied]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !busy) onCancel();
-    }
-
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [open, busy, onCancel]);
-
-  if (!open) return null;
 
   const matches = typed.trim() === confirmValue.trim();
 
@@ -84,44 +74,31 @@ export function ConfirmDeleteDialog({
     setCopied(true);
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-60 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !busy) onCancel();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onCancel();
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="animate-rise w-full max-w-md rounded-2xl border border-destructive/40 bg-card p-5 shadow-xl"
+      <DialogContent
+        className="border-destructive/40 sm:max-w-md"
+        onEscapeKeyDown={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (busy) event.preventDefault();
+        }}
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <h2 id={titleId} className="text-lg font-semibold tracking-tight">
-              {resolvedTitle}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {resolvedDescription}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label={t("common.close")}
-            disabled={busy}
-            className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
-            onClick={onCancel}
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+        <DialogHeader>
+          <DialogTitle>{resolvedTitle}</DialogTitle>
+          <DialogDescription>{resolvedDescription}</DialogDescription>
+        </DialogHeader>
 
-        <p className="mb-2 text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {t("common.typeToConfirm", { label: confirmLabel })}
         </p>
-        <div className="mb-4 flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <code className="min-w-0 flex-1 truncate rounded-lg border border-border/80 bg-muted/40 px-3 py-2 font-mono text-sm">
             {confirmValue}
           </code>
@@ -158,11 +135,9 @@ export function ConfirmDeleteDialog({
           />
         </Field>
 
-        {error ? (
-          <p className="mb-3 text-sm text-destructive">{error}</p>
-        ) : null}
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-        <div className="flex flex-wrap justify-end gap-2">
+        <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={onCancel}>
             {t("common.cancel")}
           </Button>
@@ -174,9 +149,8 @@ export function ConfirmDeleteDialog({
           >
             {t("common.delete")}
           </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

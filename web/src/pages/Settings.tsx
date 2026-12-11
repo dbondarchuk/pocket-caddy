@@ -14,13 +14,14 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
+  SelectField,
   SwitchRow,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { toastError, toastSuccess } from "@/lib/toast";
 import { useAuth } from "@/state/auth";
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 
 type Settings = {
   caddyAdminUrl: string;
@@ -45,7 +46,8 @@ type DnsProviderOption = {
   id: string;
   name: string;
   configured: boolean;
-  appliedToCaddy: boolean;
+  isDefault?: boolean;
+  appliedToCaddy?: boolean;
   status: string;
 };
 
@@ -53,8 +55,7 @@ export function SettingsPage() {
   const { t } = useTranslation();
   const { refresh } = useAuth();
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [backups, setBackups] = useState<Array<{ name: string; size: number }>>(
     [],
@@ -87,6 +88,7 @@ export function SettingsPage() {
         if (prev) return prev;
 
         const preferred =
+          list.find((p) => p.isDefault)?.id ||
           list.find((p) => p.appliedToCaddy && p.configured)?.id ||
           list.find((p) => p.configured)?.id ||
           "";
@@ -99,7 +101,11 @@ export function SettingsPage() {
   }
 
   useEffect(() => {
-    load().catch((e: Error) => setError(e.message));
+    load().catch((e: Error) => {
+      setLoadFailed(true);
+      toastError(e);
+    });
+
     api<PocketGroup[]>("/api/pocketid/groups")
       .then((list) => setGroups(Array.isArray(list) ? list : []))
       .catch(() => undefined);
@@ -122,7 +128,15 @@ export function SettingsPage() {
     setSelectedGroup(match?.id ?? "");
   }, [settings?.authGroup, groups]);
 
-  if (error && !settings) return <Alert tone="danger">{error}</Alert>;
+  if (!settings && loadFailed) {
+    return (
+      <PageHeader
+        title={t("settings.title")}
+        description={t("settings.description")}
+      />
+    );
+  }
+
   if (!settings)
     return <p className="text-muted-foreground">{t("settings.loading")}</p>;
 
@@ -130,14 +144,17 @@ export function SettingsPage() {
     settings.hasOidcClient ?? settings.secrets.oidcClientSecret,
   );
 
+  const transComponents = {
+    code: <code className="rounded bg-muted px-1 py-0.5 text-xs" />,
+    strong: <strong />,
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={t("settings.title")}
         description={t("settings.description")}
       />
-      {error ? <Alert tone="danger">{error}</Alert> : null}
-      {message ? <Alert tone="success">{message}</Alert> : null}
 
       <Card>
         <CardHeader
@@ -185,19 +202,20 @@ export function SettingsPage() {
           />
 
           <Field label={t("settings.allowedGroup")}>
-            <Select
+            <SelectField
               value={selectedGroup}
-              onChange={(e) => setSelectedGroup(e.target.value)}
-            >
-              <option value="">{t("settings.anyUser")}</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.friendlyName && g.friendlyName !== g.name
-                    ? `${g.friendlyName} (${g.name})`
-                    : g.name}
-                </option>
-              ))}
-            </Select>
+              onValueChange={setSelectedGroup}
+              options={[
+                { value: "", label: t("settings.anyUser") },
+                ...groups.map((g) => ({
+                  value: g.id,
+                  label:
+                    g.friendlyName && g.friendlyName !== g.name
+                      ? `${g.friendlyName} (${g.name})`
+                      : g.name,
+                })),
+              ]}
+            />
           </Field>
 
           <div className="mb-4 grid gap-2 sm:grid-cols-2">
@@ -206,8 +224,6 @@ export function SettingsPage() {
               variant="secondary"
               onClick={async () => {
                 setBusy(true);
-                setError(null);
-                setMessage(null);
                 try {
                   const group = groups.find(
                     (g) => g.id === selectedGroup || g.name === selectedGroup,
@@ -233,7 +249,7 @@ export function SettingsPage() {
                   });
 
                   setOidcClientId(result.clientId);
-                  setMessage(
+                  toastSuccess(
                     result.reused
                       ? t("settings.oidcUpdated", {
                           uri: result.redirectUri,
@@ -246,7 +262,7 @@ export function SettingsPage() {
                   await load();
                   await refresh();
                 } catch (e) {
-                  setError(e instanceof Error ? e.message : String(e));
+                  toastError(e);
                 } finally {
                   setBusy(false);
                 }
@@ -266,9 +282,13 @@ export function SettingsPage() {
           </div>
 
           <div className="mb-3 text-xs text-muted-foreground">
-            Status: verified={String(settings.authVerified)} · group=
-            {settings.authGroup || "—"} · OIDC=
-            {oidcReady ? "configured" : "missing"}
+            {t("settings.authStatus", {
+              verified: String(settings.authVerified),
+              group: settings.authGroup || t("settings.groupUnset"),
+              oidc: oidcReady
+                ? t("settings.oidcConfigured")
+                : t("settings.oidcMissing"),
+            })}
           </div>
 
           <SwitchRow
@@ -283,8 +303,6 @@ export function SettingsPage() {
             onChange={(next) => {
               void (async () => {
                 setBusy(true);
-                setError(null);
-                setMessage(null);
                 try {
                   const path = next ? "/api/auth/enable" : "/api/auth/disable";
                   await api(path, {
@@ -292,7 +310,7 @@ export function SettingsPage() {
                     json: {},
                   });
 
-                  setMessage(
+                  toastSuccess(
                     next
                       ? t("settings.authEnabledMsg")
                       : t("settings.authDisabledMsg"),
@@ -301,7 +319,7 @@ export function SettingsPage() {
                   await load();
                   await refresh();
                 } catch (e) {
-                  setError(e instanceof Error ? e.message : String(e));
+                  toastError(e);
                 } finally {
                   setBusy(false);
                 }
@@ -326,28 +344,28 @@ export function SettingsPage() {
         <CardBody>
           {settings.publicUrlIsIpOrLocal ? (
             <Alert>
-              You are on an IP or local URL (
-              {settings.pocketCaddyDomain || "unset"}). Switch to a public
-              domain to get HTTPS and correct Pocket ID redirect URIs.
+              {t("settings.domainIpLocalAlert", {
+                domain: settings.pocketCaddyDomain || t("settings.domainUnset"),
+              })}
             </Alert>
           ) : settings.appProxy ? (
             <Alert tone="success">
-              Caddy proxy site{" "}
-              <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                {settings.appProxy.siteId}
-              </code>{" "}
-              serves <strong>{settings.appProxy.hostname}</strong> →{" "}
-              {settings.appProxy.upstream}. Re-run below to change hostname or
-              upstream.
+              <Trans
+                i18nKey="settings.domainProxyReadyAlert"
+                components={transComponents}
+                values={{
+                  siteId: settings.appProxy.siteId,
+                  hostname: settings.appProxy.hostname,
+                  upstream: settings.appProxy.upstream,
+                }}
+              />
             </Alert>
           ) : (
             <Alert>
-              Creates a Caddy reverse proxy for Pocket-Caddy, saves{" "}
-              <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                https://&lt;hostname&gt;
-              </code>{" "}
-              as the public URL, and adds that OIDC callback without removing
-              your existing IP/local one.
+              <Trans
+                i18nKey="settings.domainCreateAlert"
+                components={transComponents}
+              />
             </Alert>
           )}
 
@@ -369,22 +387,29 @@ export function SettingsPage() {
             label={t("settings.dnsProvider")}
             hint={t("settings.dnsProviderHint")}
           >
-            <Select
+            <SelectField
               value={dnsProviderId}
-              onChange={(e) => setDnsProviderId(e.target.value)}
-            >
-              <option value="">Auto (saved DNS provider, else HTTP-01)</option>
-              <option value="none">{t("settings.dnsNoneHttp")}</option>
-              {dnsProviders
-                .filter((p) => p.configured)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.appliedToCaddy ? " (applied)" : ""}
-                    {p.status === "missing" ? " — module missing in Caddy" : ""}
-                  </option>
-                ))}
-            </Select>
+              onValueChange={setDnsProviderId}
+              options={[
+                {
+                  value: "",
+                  label: t("settings.dnsAutoHttp"),
+                },
+                { value: "none", label: t("settings.dnsNoneHttp") },
+                ...dnsProviders
+                  .filter((p) => p.configured)
+                  .map((p) => ({
+                    value: p.id,
+                    label: `${p.name}${
+                      p.isDefault ? ` ${t("certMode.dnsApplied")}` : ""
+                    }${
+                      p.status === "missing"
+                        ? ` ${t("certMode.dnsModuleMissing")}`
+                        : ""
+                    }`,
+                  })),
+              ]}
+            />
           </Field>
           <CertModeSelect
             hostname={publicHostname}
@@ -393,16 +418,10 @@ export function SettingsPage() {
             showIssueOptions={false}
           />
           {!settings.acmeEmail?.trim() ? (
-            <Alert>
-              Set an ACME email in Application settings below before issuing
-              certificates.
-            </Alert>
+            <Alert>{t("settings.acmeEmailRequired")}</Alert>
           ) : null}
           {!dnsProviders.some((p) => p.configured) ? (
-            <Alert>
-              No DNS provider saved yet. Open DNS, save Porkbun (or another
-              provider), then re-run this switch for reliable TLS.
-            </Alert>
+            <Alert>{t("settings.noDnsProviderAlert")}</Alert>
           ) : null}
 
           {domainNextSteps.length ? (
@@ -413,14 +432,12 @@ export function SettingsPage() {
             </ul>
           ) : null}
 
-          <div className="mb-1 flex flex-wrap gap-2">
+          <div className="mb-1 mt-2 flex flex-wrap gap-2">
             <Button
               loading={busy}
               disabled={!publicHostname.trim() || !appUpstream.trim()}
               onClick={async () => {
                 setBusy(true);
-                setError(null);
-                setMessage(null);
                 setDomainNextSteps([]);
                 try {
                   const result = await api<{
@@ -457,7 +474,7 @@ export function SettingsPage() {
                     ? result.oidc.callbackURLs.join(", ")
                     : result.oidc?.redirectUri;
 
-                  setMessage(
+                  toastSuccess(
                     result.oidc
                       ? t("settings.domainSet", {
                           url: result.publicUrl,
@@ -466,13 +483,16 @@ export function SettingsPage() {
                             : t("settings.oidcNew"),
                           callbacks,
                         })
-                      : `Public domain set to ${result.publicUrl}. Proxy site ${result.siteId} applied.`,
+                      : t("settings.domainSetNoOidc", {
+                          url: result.publicUrl,
+                          siteId: result.siteId,
+                        }),
                   );
 
                   await load();
                   await refresh();
                 } catch (e) {
-                  setError(e instanceof Error ? e.message : String(e));
+                  toastError(e);
                 } finally {
                   setBusy(false);
                 }
@@ -547,12 +567,11 @@ export function SettingsPage() {
                 Object.entries(settings.secrets)
                   .filter(([, v]) => v)
                   .map(([k]) => k)
-                  .join(", ") || "none",
+                  .join(", ") || t("settings.secretsNone"),
             })}
           </div>
           <Button
             onClick={async () => {
-              setError(null);
               try {
                 const next = await api<Settings>("/api/settings", {
                   method: "PATCH",
@@ -565,9 +584,9 @@ export function SettingsPage() {
                 });
 
                 setSettings(next);
-                setMessage(t("settings.settingsSaved"));
+                toastSuccess(t("settings.settingsSaved"));
               } catch (e) {
-                setError(e instanceof Error ? e.message : String(e));
+                toastError(e);
               }
             }}
           >
@@ -585,14 +604,20 @@ export function SettingsPage() {
           <Button
             variant="secondary"
             onClick={async () => {
-              const result = await api<{ file: string }>("/api/backup", {
-                method: "POST",
-                json: {},
-              });
+              try {
+                const result = await api<{ file: string }>("/api/backup", {
+                  method: "POST",
+                  json: {},
+                });
 
-              setMessage(t("settings.backupCreated", { name: result.file }));
+                toastSuccess(
+                  t("settings.backupCreated", { name: result.file }),
+                );
 
-              await load();
+                await load();
+              } catch (e) {
+                toastError(e);
+              }
             }}
           >
             {t("settings.createBackup")}
@@ -600,7 +625,10 @@ export function SettingsPage() {
           <ul className="text-sm">
             {backups.map((b) => (
               <li key={b.name}>
-                {b.name} ({Math.round(b.size / 1024)} KB)
+                {t("settings.backupEntry", {
+                  name: b.name,
+                  size: Math.round(b.size / 1024),
+                })}
               </li>
             ))}
           </ul>

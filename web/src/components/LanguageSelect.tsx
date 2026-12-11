@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useAuth } from "@/state/auth";
 import { useTranslation } from "react-i18next";
-import { Button, Select } from "./ui";
+import { Button, SelectField } from "./ui";
 
 /**
  * Language picker. Always writes localStorage; when signed in,
@@ -67,18 +67,16 @@ export function LanguageSelect({
   }
 
   const select = (
-    <Select
+    <SelectField
       aria-label={t("language.label")}
       className={cn(compact && "h-9 w-auto min-w-34", className)}
       value={value}
-      onChange={(e) => void onChange(e.target.value as LocaleCode)}
-    >
-      {SUPPORTED_LOCALES.map((l) => (
-        <option key={l.code} value={l.code}>
-          {l.flag} {l.nativeLabel}
-        </option>
-      ))}
-    </Select>
+      onValueChange={(next) => void onChange(next as LocaleCode)}
+      options={SUPPORTED_LOCALES.map((l) => ({
+        value: l.code,
+        label: `${l.flag} ${l.nativeLabel}`,
+      }))}
+    />
   );
 
   if (compact) return select;
