@@ -1,6 +1,6 @@
 # Pocket-Caddy
 
-Self-hosted control plane for **Caddy**: manage reverse-proxy sites, TLS (including DNS-01), DNS provider credentials, and **Pocket ID** auth — over Caddy Remote Admin mTLS. No agent on the Caddy host.
+Self-hosted control plane for **Caddy**: manage reverse-proxy sites, TLS (including DNS-01), DNS provider credentials, and **Pocket ID** auth — over Caddy Remote Admin mTLS.
 
 ![Pocket-Caddy dashboard](docs/public/img/landing/dashboard.png)
 
@@ -17,7 +17,7 @@ Browser → Pocket-Caddy (:8080) → Caddy Remote Admin (mTLS)
                                → Pocket ID (API / OIDC)
 ```
 
-Product guides (with screenshots) live in the Nextra docs app — see [docs/](docs/) (`yarn docs:dev`, port 3003).
+Product guides (with screenshots) live in the Nextra docs app — see [https://pocketcaddy.bondarchuk.me](https://pocketcaddy.bondarchuk.me/)
 
 ## Stack
 
@@ -43,6 +43,8 @@ xcaddy build \
 ```
 
 Target for docs/testing: **Caddy 2.9.x** (Remote Admin fields can change).
+
+**PocketID host:** PocketID instance with API key configured. PocketCaddy helps you to bootstrap https proxy host if you are starting from fresh instance.
 
 ## Quick start (Docker)
 
