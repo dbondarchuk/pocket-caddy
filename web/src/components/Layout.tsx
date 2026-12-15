@@ -1,6 +1,8 @@
+import { api } from "@/lib/api";
 import { getStoredTheme, toggleTheme, type ThemeMode } from "@/lib/theme";
 import { useAuth } from "@/state/auth";
 import {
+  AlertTriangle,
   FileKey2,
   Globe2,
   LayoutDashboard,
@@ -18,7 +20,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark } from "./BrandMark";
 import { LanguageSelect } from "./LanguageSelect";
 import { UnappliedBar } from "./UnappliedBar";
-import { Button } from "./ui";
+import { Alert, Button } from "./ui";
 
 function userLabel(user: {
   name: string | null;
@@ -109,6 +111,33 @@ export function Layout() {
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
   const location = useLocation();
   const navigate = useNavigate();
+  const [offline, setOffline] = useState(false);
+
+  useEffect(() => {
+    let disposed = false;
+    const check = async () => {
+      try {
+        const { connected } = await api<{ connected: boolean }>(
+          "/api/caddy/status",
+        );
+
+        if (!disposed) setOffline(!connected);
+      } catch {
+        // A failed Pocket-Caddy request tells us nothing about Caddy connectivity.
+      }
+    };
+
+    void check();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void check();
+    }, 30000);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
+  }, [location.pathname]);
+
   const desktopNav = useNavIndicator<HTMLElement>(location.pathname);
   const mobileNav = useNavIndicator<HTMLDivElement>(location.pathname);
 
@@ -363,6 +392,25 @@ export function Layout() {
           })}
         </div>
 
+        {offline && (
+          <Alert
+            variant="destructive"
+            className="flex shrink-0 items-center gap-2 rounded-none border-x-0 py-1.5 px-4 md:px-8"
+          >
+            <AlertTriangle aria-hidden />
+            <span className="flex-1 text-sm font-medium">
+              {t("common.caddyOffline")}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-7"
+              onClick={() => window.location.reload()}
+            >
+              {t("common.reload")}
+            </Button>
+          </Alert>
+        )}
         <main
           data-slot="settings-content"
           className="settings-content mx-auto w-full flex-1 animate-rise px-4 py-6 pb-24 md:px-8 md:pt-10"

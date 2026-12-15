@@ -161,13 +161,19 @@ export function DashboardPage() {
         <Card>
           <CardHeader
             title={t("dashboard.configuredHosts")}
-            description={t("dashboard.configuredHostsHint")}
+            description={
+              data.caddy.connected
+                ? t("dashboard.configuredHostsHint")
+                : t("sites.offline")
+            }
             icon={<Globe2 className="size-4" />}
           />
           <CardBody>
             {(data.siteList ?? []).length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                {t("dashboard.noSites")}
+                {t(
+                  data.caddy.connected ? "dashboard.noSites" : "sites.noSaved",
+                )}
               </p>
             ) : (
               <ul className="divide-y divide-border/70">

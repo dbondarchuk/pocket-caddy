@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import type { AuditService } from "../audit/log.js";
 import {
@@ -257,8 +257,12 @@ export class SitesService {
     };
   }
 
-  async listCombined(caddy: CaddyClient) {
-    const config = await caddy.getConfig();
+  async listCombined(caddy: CaddyClient | null) {
+    const config = caddy ? await caddy.getConfig().catch(() => null) : null;
+    return { offline: !config, sites: this.combineSites(config ?? {}) };
+  }
+
+  private combineSites(config: Record<string, unknown>) {
     const fromCaddy = listSiteSummaries(config);
     const meta = this.listMeta();
     const byId = new Map(meta.map((m) => [m.id, m]));
@@ -1437,6 +1441,23 @@ export class SitesService {
       { snapshotId: opts.snapshotId },
       opts.actor,
     );
+  }
+
+  latestSnapshot() {
+    const row = this.db
+      .select()
+      .from(configSnapshots)
+      .orderBy(desc(configSnapshots.id))
+      .limit(1)
+      .get();
+
+    if (!row) return null;
+
+    return {
+      id: row.id,
+      createdAt: row.createdAt,
+      config: JSON.parse(row.configJson),
+    };
   }
 
   listSnapshots(limit = 20) {

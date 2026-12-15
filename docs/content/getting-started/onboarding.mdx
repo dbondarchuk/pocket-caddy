@@ -53,6 +53,8 @@ Or, on a typical package install:
 
 ### Bootstrap (new Remote Admin)
 
+For an existing installation, see [Recover remote admin access](/docs/troubleshooting/remote-admin) before generating new credentials or replacing your running configuration.
+
 Use **Bootstrap** when this Caddy host does not yet have remote admin mTLS for Pocket-Caddy.
 
 1. Enter **Admin identity hostname** - the DNS name (or LAN hostname) on Caddy's *admin server* certificate, and the host part of the Admin API URL. Examples: `caddy-admin.home.arpa`, `caddy.lan`. Avoid bare IPs; Caddy identity expects a hostname.

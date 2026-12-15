@@ -14,6 +14,8 @@ Sites are reverse-proxy definitions: one or more hosts, an upstream, TLS mode, a
 - **[Auth modes](/docs/sites/auth-modes)** - none, app OIDC (bootstrap), or forward auth with path rules.
 - **[Import from NPM](/docs/sites/importing)** - upload Nginx Proxy Manager `database.sqlite` and map hosts.
 
+If **Manage** opens a read-only form, see [Review a saved site while offline](/docs/troubleshooting/caddy-offline#review-a-saved-site-while-offline).
+
 ### Good to know
 
 - Unapplied edits show in the pending bar until you apply them to Caddy.

@@ -77,9 +77,16 @@ export function SitesPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const [offline, setOffline] = useState<boolean | null>(null);
+  const readOnly = offline !== false;
+
   async function load() {
-    const data = await api<SiteRow[]>("/api/sites");
-    setSites(data);
+    const data = await api<{ sites: SiteRow[]; offline: boolean }>(
+      "/api/sites?view=status",
+    );
+
+    setSites(data.sites);
+    setOffline(data.offline);
   }
 
   useEffect(() => {
@@ -185,14 +192,16 @@ export function SitesPage() {
     <div className="space-y-6">
       <PageHeader
         title={t("sites.title")}
-        description={t("sites.description")}
+        description={t(offline ? "sites.offline" : "sites.description")}
         action={
           <div className="flex flex-wrap gap-2">
             {devMode ? (
               <Button
                 variant="destructive"
                 loading={deletingAll}
-                disabled={!sites.some((s) => s.meta?.id) || deletingAll}
+                disabled={
+                  readOnly || !sites.some((s) => s.meta?.id) || deletingAll
+                }
                 onClick={() => {
                   const count = sites.filter((s) => s.meta?.id).length;
                   if (!confirm(t("sites.deleteAllConfirm", { count }))) {
@@ -221,7 +230,7 @@ export function SitesPage() {
                 {t("sites.deleteAll")}
               </Button>
             ) : null}
-            <Button onClick={() => navigate("/sites/new")}>
+            <Button disabled={readOnly} onClick={() => navigate("/sites/new")}>
               <Plus className="size-4" />
               {t("sites.create")}
             </Button>
@@ -229,13 +238,14 @@ export function SitesPage() {
         }
       />
 
-      <Card className="gap-2">
+      <Card className="@container gap-2">
         <CardHeader
+          className="flex-wrap @max-3xl:px-4 @max-3xl:pb-4 @max-xs:[&>div:first-child]:hidden"
           title={t("sites.current")}
           icon={<Globe2 className="size-4" />}
           action={
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex rounded-lg border border-border/80 p-0.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2 @max-3xl:contents">
+              <div className="flex rounded-lg border border-border/80 p-0.5 text-xs @max-3xl:order-2 @max-3xl:w-full @max-3xl:[&>button]:flex-1 @max-3xl:[&>button]:py-2">
                 {(
                   [
                     ["all", "sites.filterAll"],
@@ -261,12 +271,13 @@ export function SitesPage() {
                 variant="ghost"
                 size="sm"
                 className="text-muted-foreground"
+                disabled={readOnly}
                 onClick={() => navigate("/sites/import")}
               >
                 <Upload className="size-3.5" />
                 {t("sites.importNpm")}
               </Button>
-              <div className="relative w-full max-w-xs sm:w-56">
+              <div className="relative w-full @3xl:w-56 @max-3xl:order-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={query}
@@ -279,28 +290,34 @@ export function SitesPage() {
             </div>
           }
         />
-        <CardBody>
+        <CardBody className="@max-3xl:px-4">
           {sites.length === 0 ? (
             <div className="space-y-3 py-6 text-center">
               <p className="text-sm text-muted-foreground">
-                {t("sites.empty")}
+                {offline === null
+                  ? t("dashboard.loading")
+                  : offline
+                    ? t("sites.noSaved")
+                    : t("sites.empty")}
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-                <Link
-                  to="/sites/new"
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 hover:underline"
-                >
-                  <Plus className="size-3.5" />
-                  {t("sites.createFirst")}
-                </Link>
-                <Link
-                  to="/sites/import"
-                  className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                >
-                  <Upload className="size-3.5" />
-                  {t("sites.importFromNpm")}
-                </Link>
-              </div>
+              {!readOnly && (
+                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                  <Link
+                    to="/sites/new"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 hover:underline"
+                  >
+                    <Plus className="size-3.5" />
+                    {t("sites.createFirst")}
+                  </Link>
+                  <Link
+                    to="/sites/import"
+                    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  >
+                    <Upload className="size-3.5" />
+                    {t("sites.importFromNpm")}
+                  </Link>
+                </div>
+              )}
             </div>
           ) : filtered.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
@@ -333,13 +350,14 @@ export function SitesPage() {
                 return (
                   <li
                     key={manageId || i}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 @max-2xl:flex-col @max-2xl:items-stretch @max-2xl:py-5"
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 items-center gap-3 @max-2xl:grid @max-2xl:grid-cols-[auto_1fr_auto] @max-2xl:gap-2">
                       {isManaged && manageId ? (
                         <Switch
+                          className="@max-2xl:col-start-3 @max-2xl:row-start-1"
                           checked={enabled}
-                          disabled={togglingId === manageId}
+                          disabled={readOnly || togglingId === manageId}
                           aria-label={
                             enabled
                               ? t("sites.disableAria")
@@ -374,13 +392,13 @@ export function SitesPage() {
                           </div>
                         );
                       })()}
-                      <div className="min-w-0">
+                      <div className="min-w-0 @max-2xl:contents">
                         {host ? (
                           <a
                             href={`${s.meta?.sslEnabled === false ? "http" : "https"}://${host}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="font-medium text-foreground underline-offset-4 hover:underline"
+                            className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere"
                             title={t("common.openUrl", {
                               url: `${s.meta?.sslEnabled === false ? "http" : "https"}://${host}`,
                             })}
@@ -388,14 +406,16 @@ export function SitesPage() {
                             {title}
                           </a>
                         ) : (
-                          <div className="font-medium">{title}</div>
+                          <div className="font-medium wrap-anywhere">
+                            {title}
+                          </div>
                         )}
                         {routeLine ? (
-                          <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                          <div className="mt-0.5 text-xs text-muted-foreground @2xl:truncate @max-2xl:col-span-full @max-2xl:wrap-anywhere @max-2xl:text-sm">
                             {routeLine}
                           </div>
                         ) : null}
-                        <div className="mt-1 flex flex-wrap gap-2 text-xs">
+                        <div className="mt-1 flex flex-wrap gap-2 text-xs @max-2xl:col-span-full @max-2xl:gap-1.5">
                           {manageId ? (
                             <Badge tone={enabled ? "success" : "danger"}>
                               {enabled
@@ -460,7 +480,7 @@ export function SitesPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2 @max-2xl:empty:hidden @max-2xl:[&>button]:h-10 @max-2xl:[&>button]:flex-1">
                       {isManaged && manageId ? (
                         <Button
                           variant="secondary"
@@ -473,6 +493,7 @@ export function SitesPage() {
                       ) : null}
                       {manageId ? (
                         <Button
+                          disabled={readOnly}
                           variant="destructive"
                           size="sm"
                           onClick={() => {

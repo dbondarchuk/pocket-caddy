@@ -63,7 +63,6 @@ export function generateCaddyBootstrap(
   opts: BootstrapOptions,
 ): BootstrapResult {
   const remoteListen = opts.remoteListen ?? ":2021";
-  const localAdminListen = opts.localAdminListen ?? "localhost:2019";
   const identityMode = opts.identityMode ?? "internal";
 
   // Mini CA for client certs (and optionally as trust anchor for verifying Caddy if using internal identity)
@@ -80,40 +79,8 @@ export function generateCaddyBootstrap(
 
   const publicKeyDerBase64 = pemCertToBase64Der(client.certPem);
 
-  const identity: Record<string, unknown> = {
-    identifiers: [opts.adminIdentity],
-  };
-
-  if (identityMode === "internal") {
-    identity.issuers = [{ module: "internal" }];
-  } else {
-    identity.issuers = [
-      buildAcmeIssuer({
-        email: opts.acmeEmail ?? "admin@example.com",
-        dnsProvider: opts.dnsProvider ?? null,
-      }),
-    ];
-  }
-
   const caddyJson: Record<string, unknown> = {
-    admin: {
-      listen: localAdminListen,
-      identity,
-      remote: {
-        listen: remoteListen,
-        access_control: [
-          {
-            public_keys: [publicKeyDerBase64],
-            permissions: [
-              {
-                paths: ["/"],
-                methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-              },
-            ],
-          },
-        ],
-      },
-    },
+    ...adminConfig(opts, publicKeyDerBase64),
     apps: {
       http: {
         servers: {
@@ -280,6 +247,76 @@ export function generateCaddyBootstrap(
     steps,
     adminUrl,
   };
+}
+
+function adminConfig(opts: BootstrapOptions, publicKeyDerBase64: string) {
+  const {
+    remoteListen = ":2021",
+    localAdminListen = "localhost:2019",
+    identityMode = "internal",
+  } = opts;
+
+  const identity: Record<string, unknown> = {
+    identifiers: [opts.adminIdentity],
+  };
+
+  if (identityMode === "internal") {
+    identity.issuers = [{ module: "internal", lifetime: "72h" }];
+  } else {
+    identity.issuers = [
+      buildAcmeIssuer({
+        email: opts.acmeEmail,
+        dnsProvider: opts.dnsProvider ?? null,
+      }),
+    ];
+  }
+
+  return {
+    admin: {
+      listen: localAdminListen,
+      identity,
+      remote: {
+        listen: remoteListen,
+        access_control: [
+          {
+            public_keys: [publicKeyDerBase64],
+            permissions: [
+              {
+                paths: ["/"],
+                methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+}
+
+export function previewBootstrap(
+  url: string,
+  pem: string,
+  internal: boolean,
+  email?: string,
+) {
+  try {
+    const endpoint = new URL(url);
+    const cert = new X509Certificate(pem);
+    return {
+      clientExpires: new Date(cert.validTo).toISOString(),
+      config: adminConfig(
+        {
+          adminIdentity: endpoint.hostname,
+          remoteListen: ":" + (endpoint.port || "443"),
+          identityMode: internal ? "internal" : "acme",
+          acmeEmail: email,
+        },
+        cert.raw.toString("base64"),
+      ),
+    };
+  } catch {
+    return null;
+  }
 }
 
 function pemCertToBase64Der(pem: string): string {

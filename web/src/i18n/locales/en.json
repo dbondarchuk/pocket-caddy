@@ -3,6 +3,7 @@
     "label": "Language"
   },
   "common": {
+    "caddyOffline": "Caddy admin API unavailable",
     "brand": "Pocket-Caddy",
     "homelab": "Homelab",
     "continue": "Continue",
@@ -173,6 +174,9 @@
     "route": "route"
   },
   "sites": {
+    "offlineSite": "Saved settings are read-only. Reload this page after reconnecting to edit.",
+    "offline": "Showing locally saved sites in read-only mode. External routes may be missing.",
+    "noSaved": "No sites saved locally.",
     "title": "Sites",
     "description": "Reverse-proxy and redirect hostnames with optional Pocket ID OIDC or forward auth.",
     "create": "Create site",
@@ -386,6 +390,11 @@
     "moduleMissing": "Module not detected in this Caddy build. Rebuild with {{module}}."
   },
   "certs": {
+    "offline": "Checking served certificates directly for up to 20 enabled HTTPS sites saved locally.",
+    "snapshot": "Snapshot from {{date}}. Policies may be outdated.",
+    "noPolicies": "No live configuration or saved snapshot is available.",
+    "policies": "Policies in the live configuration ({{count}})",
+    "failed": "Unable to load certificate details. Reload the page to try again.",
     "title": "Certificates",
     "loading": "Loading…",
     "automation": "TLS automation policies",
@@ -398,6 +407,16 @@
   "config": {
     "title": "Configuration",
     "description": "Advanced live Caddy JSON. Prefer Sites / DNS for routine changes.",
+    "bootstrapHint": "Merge into the current config. Preserve other clients and apps. Verify the saved URL, listener and issuer. A saved CA suggests internal TLS, otherwise this assumes ACME.",
+    "clientExpiry": "Client certificate expires {{date}}",
+    "clientExpired": "Client certificate expired. Replace the client credentials and update the ACL.",
+    "reloadHint": "For an expired server certificate, back up the active config and run this on the Caddy host to force a reload of the active config. Check renewal logs and retry the connection.",
+    "noBootstrap": "Save a valid admin URL and client certificate first.",
+    "showBootstrap": "Remote admin bootstrap",
+    "offlineJson": "Offline Caddy JSON",
+    "lastLive": "Showing the last configuration fetched on this page. It may be outdated.",
+    "savedSnapshot": "Showing snapshot #{{id}} from {{date}}. It may predate changes.",
+    "adminOnly": "Only the generated admin section is available. Merge it into your existing configuration.",
     "liveJson": "Live Caddy JSON",
     "applied": "Configuration applied",
     "snapshots": "Snapshots",

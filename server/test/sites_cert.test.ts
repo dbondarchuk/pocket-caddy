@@ -91,6 +91,31 @@ describe("SitesService certificate updates", () => {
     }
   });
 
+  it("keeps saved sites visible when Caddy is unavailable", async () => {
+    const { dir, db, sqlite } = tempDb();
+    temps.push({ sqlite, dir });
+    seedSite(db);
+    const sites = new SitesService(db, new AuditService(db));
+    const caddy = {
+      getConfig: async () => {
+        throw new Error("certificate expired");
+      },
+    } as unknown as CaddyClient;
+
+    const saved = await sites.listCombined(caddy);
+    expect(saved).toMatchObject({
+      offline: true,
+      sites: [{ meta: { id: "site_grafana" } }],
+    });
+
+    expect(await sites.listCombined(null)).toEqual(saved);
+    caddy.getConfig = async () => ({});
+    expect(await sites.listCombined(caddy)).toEqual({
+      ...saved,
+      offline: false,
+    });
+  });
+
   it("does not re-apply TLS when certMode is omitted from updateSite", async () => {
     const { dir, db, sqlite } = tempDb();
     temps.push({ sqlite, dir });

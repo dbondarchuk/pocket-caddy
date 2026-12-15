@@ -1,12 +1,13 @@
 import { Badge, Card, CardBody, CardHeader } from "@/components/ui";
 import { api } from "@/lib/api";
-import { toastError } from "@/lib/toast";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 type CertsResponse = {
   note: string;
-  automation: { policies: unknown[] };
+  offline: boolean;
+  snapshotAt: string | null;
+  automation: { policies: unknown[] } | null;
   served: Array<{
     hostname: string;
     subject: string;
@@ -26,10 +27,7 @@ export function CertsPage() {
   useEffect(() => {
     api<CertsResponse>("/api/certs")
       .then(setData)
-      .catch((e: Error) => {
-        setFailed(true);
-        toastError(e);
-      });
+      .catch(() => setFailed(true));
   }, []);
 
   if (!data && failed) {
@@ -38,6 +36,7 @@ export function CertsPage() {
         <h1 className="font-display text-[28px] leading-9 font-normal tracking-[-0.015em]">
           {t("certs.title")}
         </h1>
+        <p className="text-muted-foreground">{t("certs.failed")}</p>
       </div>
     );
   }
@@ -51,18 +50,36 @@ export function CertsPage() {
         <h1 className="font-display text-[28px] leading-9 font-normal tracking-[-0.015em]">
           {t("certs.title")}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">{data.note}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {data.offline ? t("certs.offline") : data.note}
+        </p>
       </div>
 
       <Card>
         <CardHeader
           title={t("certs.automation")}
-          description={`${data.automation.policies.length} policies in Caddy config`}
+          description={
+            data.snapshotAt
+              ? t("certs.snapshot", {
+                  date: new Date(data.snapshotAt).toLocaleString(),
+                })
+              : data.automation
+                ? t("certs.policies", {
+                    count: data.automation.policies.length,
+                  })
+                : undefined
+          }
         />
         <CardBody>
-          <pre className="overflow-auto rounded-md bg-muted/50 p-3 text-xs">
-            {JSON.stringify(data.automation.policies, null, 2)}
-          </pre>
+          {data.automation ? (
+            <pre className="overflow-auto rounded-md bg-muted/50 p-3 text-xs">
+              {JSON.stringify(data.automation.policies, null, 2)}
+            </pre>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("certs.noPolicies")}
+            </p>
+          )}
         </CardBody>
       </Card>
 

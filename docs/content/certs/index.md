@@ -10,6 +10,8 @@ The **Certificates** page inspects **served** certificates (TLS handshake and au
 
 Use it to confirm hosts present a certificate after you apply site TLS settings and DNS-01 providers.
 
+For a hostname error or a dated policy snapshot, see [Troubleshoot certificate checks](/docs/troubleshooting/certificate-checks).
+
 ## Issuing or attaching a cert
 
 Certificates are chosen on the site form - see **[Create or edit a site](/docs/sites/creating-a-site#tls-certificate)**.

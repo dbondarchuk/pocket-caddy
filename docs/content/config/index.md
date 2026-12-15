@@ -1,14 +1,23 @@
 ---
-description: View and apply Caddy config snapshots from Pocket-Caddy.
+description: Inspect live Caddy JSON, find a saved configuration during an outage, and recover remote admin access.
 ---
 
 # Config
 
-The **Config** page shows Caddy configuration snapshots managed through Pocket-Caddy. Review the JSON, compare with what you expect from your sites, and apply when you have pending changes.
+Open **Config** to inspect Caddy's running configuration or recover remote admin access. For routine changes, use [Sites](/docs/sites) or [DNS](/docs/dns).
 
-![Config page](/img/config/config.png)
+## Review live JSON
 
-### Good to know
+**Live Caddy JSON** shows the full configuration returned by Caddy. **Reload** fetches it again and replaces any unsaved edits. **Apply** sends the entire edited configuration to Caddy.
 
-- The Caddy Admin API is never proxied through Pocket-Caddy to browsers; only the control plane talks to it over mTLS.
-- Prefer applying from the pending bar after site or DNS edits so snapshots stay aligned with the UI.
+![Live Caddy JSON editor with Reload and Apply](/img/config/config.png)
+
+If you see **Offline Caddy JSON**, [check which configuration you are viewing](/docs/troubleshooting/caddy-offline#find-the-configuration-while-offline). To use **Remote admin bootstrap**, see [Recover remote admin access](/docs/troubleshooting/remote-admin).
+
+## Restore a snapshot
+
+**Snapshots** lists local copies taken before changes. Check the label and timestamp to find the state you want to restore.
+
+![Snapshots with timestamps and Rollback controls](/img/config/snapshots.png)
+
+Once connected, click **Rollback** next to the snapshot and confirm its number. Pocket-Caddy saves the current configuration before loading the selected snapshot. Review **Live Caddy JSON** afterward.

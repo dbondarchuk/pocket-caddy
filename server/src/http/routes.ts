@@ -20,7 +20,10 @@ import {
   mergeDns01TlsPolicy,
   type CertMode,
 } from "../caddy/acme.js";
-import { generateCaddyBootstrap } from "../caddy/bootstrap.js";
+import {
+  generateCaddyBootstrap,
+  previewBootstrap,
+} from "../caddy/bootstrap.js";
 import {
   inspectConfiguredHosts,
   readTlsAutomation,
@@ -181,6 +184,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
     return {
       ...view,
+      adminBootstrap: previewBootstrap(
+        view.caddyAdminUrl,
+        ctx.settings.getSecret("caddy_client_cert") || "",
+        ctx.settings.hasSecret("caddy_ca_cert"),
+        view.acmeEmail || undefined,
+      ),
       publicUrlIsIpOrLocal: isIpOrLocalPublicUrl(view.pocketCaddyDomain),
       appProxy: appProxy
         ? {
@@ -1299,25 +1308,27 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
     const caddy = createCaddyFromSettings(ctx.settings);
     const audit = ctx.audit.list(20);
-    if (!caddy) {
-      return {
-        caddy: { connected: false },
-        sites: 0,
-        audit,
-      };
-    }
-
     try {
-      const diag = await caddy.diagnose();
-      const config = diag.ok ? await caddy.getConfig() : null;
+      const diag = await caddy?.diagnose();
+      const config =
+        caddy && diag?.ok ? await caddy.getConfig().catch(() => null) : null;
+
+      const siteList = config
+        ? listSiteSummaries(config)
+        : ctx.sites.listMeta().map(({ id, hostname }) => ({
+            id,
+            hosts: [hostname],
+            handlers: [],
+          }));
+
       return {
-        caddy: { connected: diag.ok, ...diag },
-        sites: config ? countSites(config) : 0,
-        siteList: config ? listSiteSummaries(config) : [],
+        caddy: { ...diag, connected: Boolean(config) },
+        sites: config ? countSites(config) : siteList.length,
+        siteList,
         audit,
       };
     } finally {
-      caddy.close();
+      caddy?.close();
     }
   });
 
@@ -1326,12 +1337,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     if (reply.sent) return;
 
     const caddy = createCaddyFromSettings(ctx.settings);
-    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
-
     try {
-      return await ctx.sites.listCombined(caddy);
+      const result = await ctx.sites.listCombined(caddy);
+      const { view } = req.query as { view?: string };
+      return view === "status" ? result : result.sites;
     } finally {
-      caddy.close();
+      caddy?.close();
     }
   });
 
@@ -1601,21 +1612,24 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const meta = ctx.sites.getMeta(id);
     if (!meta) return reply.code(404).send({ error: "Site not found" });
 
-    // Backfill upstream from live Caddy config when older proxy rows lack it
-    if (meta.kind !== "redirect" && !meta.upstream) {
-      const caddy = createCaddyFromSettings(ctx.settings);
-      if (caddy) {
-        try {
-          const config = await caddy.getConfig();
-          const dial = extractUpstreamDial(config, meta.id, meta.hostname);
-          if (dial) return { ...meta, upstream: dial };
-        } finally {
-          caddy.close();
-        }
-      }
-    }
+    const withStatus = (req.query as { view?: string }).view === "status";
+    const needsUpstream = meta.kind !== "redirect" && !meta.upstream;
+    if (!withStatus && !needsUpstream) return meta;
 
-    return meta;
+    const caddy = createCaddyFromSettings(ctx.settings);
+    try {
+      const config = caddy ? await caddy.getConfig().catch(() => null) : null;
+      const dial =
+        config && needsUpstream
+          ? extractUpstreamDial(config, meta.id, meta.hostname)
+          : null;
+
+      const site = dial ? { ...meta, upstream: dial } : meta;
+
+      return withStatus ? { site, offline: !config } : site;
+    } finally {
+      caddy?.close();
+    }
   });
 
   app.patch("/api/sites/:id", async (req, reply) => {
@@ -1786,6 +1800,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     } finally {
       caddy.close();
     }
+  });
+
+  app.get("/api/snapshots/latest", async (req, reply) => {
+    await app.requireSession(req, reply);
+    if (reply.sent) return;
+
+    return reply
+      .header("Cache-Control", "no-store")
+      .send({ snapshot: ctx.sites.latestSnapshot() });
   });
 
   app.get("/api/snapshots", async (req, reply) => {
@@ -2115,23 +2138,30 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     if (reply.sent) return;
 
     const caddy = createCaddyFromSettings(ctx.settings);
-    if (!caddy) return reply.code(400).send({ error: "Caddy not configured" });
-
     try {
-      const automation = await readTlsAutomation(caddy);
-      const config = await caddy.getConfig();
-      const hosts = listSiteSummaries(config).flatMap((s) => s.hosts);
+      const live = caddy ? await caddy.getConfig().catch(() => null) : null;
+      const snapshot = live ? null : ctx.sites.latestSnapshot();
+      const config = live ?? snapshot?.config;
+      const hosts = live
+        ? listSiteSummaries(live).flatMap((s) => s.hosts)
+        : ctx.sites
+            .listMeta()
+            .filter((site) => site.sslEnabled && site.enabled)
+            .map((site) => site.hostname);
+
       const served = await inspectConfiguredHosts(
         [...new Set(hosts)].slice(0, 20),
       );
 
       return {
+        offline: !live,
+        snapshotAt: snapshot?.createdAt ?? null,
         note: "Served certificates are discovered via TLS handshake. This is not a complete inventory of Caddy internal storage.",
-        automation,
+        automation: config ? readTlsAutomation(config) : null,
         served,
       };
     } finally {
-      caddy.close();
+      caddy?.close();
     }
   });
 

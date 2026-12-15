@@ -327,6 +327,12 @@ export function formatConnectError(err: unknown, adminUrl: string): string {
   const hints: string[] = [];
 
   const lower = joined.toLowerCase();
+  if (lower.includes("expired") && lower.includes("cert")) {
+    hints.push(
+      "Check client expiry in Config → Remote admin bootstrap. If the server chain expired, check Caddy renewal logs and use the local admin recovery command.",
+    );
+  }
+
   if (
     lower.includes("unable_to_verify") ||
     lower.includes("self_signed") ||
@@ -386,6 +392,14 @@ export function validateClientCertPem(pem: string): {
 } {
   try {
     const cert = new X509Certificate(pem);
+    if (Date.parse(cert.validTo) <= Date.now()) {
+      return {
+        ok: false,
+        error:
+          "Client certificate expired. Replace the client credentials and update Caddy’s remote admin ACL.",
+      };
+    }
+
     return { ok: true, subject: cert.subject };
   } catch (err) {
     return {

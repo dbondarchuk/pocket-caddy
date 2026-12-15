@@ -1,8 +1,9 @@
+import { CopyBlock } from "@/components/CopyBlock";
 import { MonacoJsonEditor } from "@/components/MonacoJsonEditor";
-import { Button, Card, CardBody, CardHeader } from "@/components/ui";
+import { Alert, Button, Card, CardBody, CardHeader } from "@/components/ui";
 import { api } from "@/lib/api";
 import { toastError, toastSuccess } from "@/lib/toast";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function ConfigPage() {
@@ -12,15 +13,74 @@ export function ConfigPage() {
     Array<{ id: number; label: string; createdAt: string }>
   >([]);
 
-  async function load() {
-    const data = await api<unknown>("/api/caddy/config");
-    setConfig(JSON.stringify(data, null, 2));
-    setSnapshots(await api("/api/snapshots"));
-  }
+  type Bootstrap = { config: unknown; clientExpires: string };
+  type Snapshot = { id: number; createdAt: string; config: unknown };
+  const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [status, setStatus] = useState<"loading" | "live" | "offline">(
+    "loading",
+  );
+
+  const [lastLive, setLastLive] = useState("");
+  const generation = useRef(0);
+
+  const load = useCallback(async (hasLive = false) => {
+    const id = ++generation.current;
+    setStatus("loading");
+    api<{ adminBootstrap: Bootstrap | null }>("/api/settings")
+      .then((data) => {
+        if (id === generation.current) setBootstrap(data.adminBootstrap);
+      })
+      .catch(toastError);
+
+    api<typeof snapshots>("/api/snapshots")
+      .then((rows) => {
+        if (id === generation.current) setSnapshots(rows);
+      })
+      .catch(toastError);
+
+    try {
+      const data = await api<unknown>("/api/caddy/config");
+      if (id !== generation.current) return;
+
+      const json = JSON.stringify(data, null, 2);
+      setLastLive(json);
+      setConfig(json);
+      setStatus("live");
+    } catch {
+      if (id !== generation.current) return;
+
+      setStatus("offline");
+
+      if (!hasLive) {
+        const data = await api<{ snapshot: Snapshot | null }>(
+          "/api/snapshots/latest",
+        );
+
+        if (id === generation.current) setSnapshot(data.snapshot);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    load().catch((e: Error) => toastError(e));
-  }, []);
+    load().catch(toastError);
+  }, [load]);
+
+  const offline = status === "offline";
+  const fallback =
+    lastLive ||
+    JSON.stringify(snapshot?.config ?? bootstrap?.config ?? null, null, 2);
+
+  const source = lastLive
+    ? t("config.lastLive")
+    : snapshot
+      ? t("config.savedSnapshot", {
+          id: snapshot.id,
+          date: new Date(snapshot.createdAt).toLocaleString(),
+        })
+      : bootstrap
+        ? t("config.adminOnly")
+        : t("config.noBootstrap");
 
   return (
     <div className="space-y-6">
@@ -35,19 +95,20 @@ export function ConfigPage() {
 
       <Card>
         <CardHeader
-          title={t("config.liveJson")}
+          title={t(offline ? "config.offlineJson" : "config.liveJson")}
           action={
             <div className="flex gap-2">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  load().catch((e: Error) => toastError(e));
+                  load(Boolean(lastLive)).catch(toastError);
                 }}
               >
                 {t("common.reload")}
               </Button>
               <Button
+                disabled={status !== "live"}
                 size="sm"
                 onClick={async () => {
                   try {
@@ -58,7 +119,7 @@ export function ConfigPage() {
                     });
 
                     toastSuccess(t("config.applied"));
-                    await load();
+                    await load(true);
                   } catch (e) {
                     toastError(e);
                   }
@@ -70,7 +131,53 @@ export function ConfigPage() {
           }
         />
         <CardBody>
-          <MonacoJsonEditor value={config} onChange={setConfig} height={420} />
+          {offline && <Alert className="mb-3">{source}</Alert>}
+          <MonacoJsonEditor
+            key={status}
+            readOnly={status !== "live"}
+            value={
+              offline
+                ? lastLive || snapshot || bootstrap
+                  ? fallback
+                  : ""
+                : config
+            }
+            onChange={setConfig}
+            height={420}
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title={t("config.showBootstrap")} />
+        <CardBody>
+          {bootstrap ? (
+            <div className="space-y-3">
+              <p>{t("config.bootstrapHint")}</p>
+              <p>
+                {t("config.clientExpiry", {
+                  date: new Date(bootstrap.clientExpires).toLocaleString(),
+                })}
+              </p>
+              {Date.parse(bootstrap.clientExpires) <= Date.now() && (
+                <Alert>{t("config.clientExpired")}</Alert>
+              )}
+              <CopyBlock
+                label="admin.json"
+                value={JSON.stringify(bootstrap.config, null, 2)}
+                maxLines={16}
+              />
+              <p>{t("config.reloadHint")}</p>
+              <CopyBlock
+                label="Caddy"
+                value={
+                  'config="$(curl -fsS http://localhost:2019/config/)" && test -n "$config" && printf %s "$config" | curl -fsS -H "Content-Type: application/json" -H "Cache-Control: must-revalidate" --data-binary @- http://localhost:2019/load'
+                }
+              />
+            </div>
+          ) : (
+            <p>{t("config.noBootstrap")}</p>
+          )}
         </CardBody>
       </Card>
 
@@ -100,6 +207,7 @@ export function ConfigPage() {
                   </span>
                   <Button
                     size="sm"
+                    disabled={status !== "live"}
                     variant="outline"
                     onClick={async () => {
                       if (
@@ -119,7 +227,7 @@ export function ConfigPage() {
                           t("config.rolledBack", { label: `#${s.id}` }),
                         );
 
-                        await load();
+                        await load(true);
                       } catch (e) {
                         toastError(e);
                       }

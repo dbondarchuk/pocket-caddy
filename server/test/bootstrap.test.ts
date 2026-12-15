@@ -1,6 +1,9 @@
 import { X509Certificate } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { generateCaddyBootstrap } from "../src/caddy/bootstrap.js";
+import {
+  generateCaddyBootstrap,
+  previewBootstrap,
+} from "../src/caddy/bootstrap.js";
 import { validateClientCertPem } from "../src/caddy/client.js";
 
 describe("caddy bootstrap", () => {
@@ -22,6 +25,18 @@ describe("caddy bootstrap", () => {
       };
     };
 
+    const preview = previewBootstrap(
+      result.adminUrl,
+      result.clientCertPem,
+      true,
+    );
+
+    expect(preview?.config.admin).toEqual(admin);
+    expect(preview?.config.admin.identity.issuers).toEqual([
+      { module: "internal", lifetime: "72h" },
+    ]);
+
+    expect(previewBootstrap(result.adminUrl, "", true)).toBeNull();
     expect(admin.listen).toBe("localhost:2019");
     expect(admin.remote.listen).toBe(":2021");
     expect(admin.remote.access_control[0].public_keys[0]).toBe(

@@ -31,6 +31,10 @@ const meta: MetaRecord = {
     title: "Settings",
     theme: sectionTheme,
   },
+  troubleshooting: {
+    title: "Troubleshooting",
+    theme: sectionTheme,
+  },
 };
 
 export default meta;

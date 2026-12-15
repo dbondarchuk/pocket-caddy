@@ -186,6 +186,7 @@ export function SiteEditPage() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(true);
   const [loading, setLoading] = useState(true);
   const [groups, setGroups] = useState<PocketGroup[]>([]);
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
@@ -224,8 +225,9 @@ export function SiteEditPage() {
     if (!id) return;
 
     setLoading(true);
-    api<SiteMeta>(`/api/sites/${id}`)
-      .then((meta) => {
+    api<{ site: SiteMeta; offline: boolean }>(`/api/sites/${id}?view=status`)
+      .then(({ site: meta, offline }) => {
+        setOffline(offline);
         const next = draftFromMeta(meta);
         setBaseline(next);
         setDraft(next);
@@ -247,6 +249,8 @@ export function SiteEditPage() {
   }, [baseline, draft]);
 
   function patchDraft(partial: Partial<SiteDraft>) {
+    if (offline) return;
+
     setDraft((prev) => (prev ? { ...prev, ...partial } : prev));
   }
 
@@ -266,7 +270,7 @@ export function SiteEditPage() {
   }
 
   async function applyCertificate() {
-    if (!id || !draft) return;
+    if (offline || !id || !draft) return;
 
     setCertBusy(true);
     try {
@@ -288,6 +292,8 @@ export function SiteEditPage() {
         setCertModeValue(certValueFromMeta(result.meta));
         setStoredCertMode(result.meta.certMode || "new_host");
         // Keep draft SSL flag in sync if it was off
+        if (offline) return;
+
         setDraft((prev) =>
           prev
             ? {
@@ -316,7 +322,7 @@ export function SiteEditPage() {
   }
 
   async function save() {
-    if (!id || !draft) return;
+    if (offline || !id || !draft) return;
 
     setBusy(true);
     setError(null);
@@ -400,7 +406,7 @@ export function SiteEditPage() {
   }
 
   async function remove() {
-    if (!id || !draft) return;
+    if (offline || !id || !draft) return;
 
     const expected = draft.hostname.trim();
     if (!expected || deleteConfirm.trim() !== expected) return;
@@ -469,6 +475,11 @@ export function SiteEditPage() {
         }
       />
 
+      {offline && (
+        <p className="text-sm text-muted-foreground">
+          {t("sites.offlineSite")}
+        </p>
+      )}
       {createdSecret ? (
         <Alert tone="success">
           <p className="font-medium">{t("siteForm.oidcSecretTitle")}</p>
@@ -476,437 +487,458 @@ export function SiteEditPage() {
         </Alert>
       ) : null}
 
-      <Card>
-        <CardHeader
-          title={t("siteForm.nameCard")}
-          description={t("siteForm.nameCardHintEdit")}
-        />
-        <CardBody>
-          <div className="mb-5">
-            <SiteIconPicker
-              value={{
-                iconUrl: draft.iconUrl,
-                darkIconUrl: draft.darkIconUrl,
-              }}
-              onChange={(next) =>
-                patchDraft({
-                  iconUrl: next.iconUrl,
-                  darkIconUrl: next.darkIconUrl,
-                })
-              }
-              clientName={draft.name || draft.hostname}
-            />
-          </div>
-          <Field label={t("siteForm.name")}>
-            <Input
-              value={draft.name}
-              onChange={(e) => patchDraft({ name: e.target.value })}
-              placeholder="My app"
-              maxLength={50}
-            />
-          </Field>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader title={t("siteForm.details")} />
-        <CardBody>
-          <Field label={t("siteForm.kind")}>
-            <SelectField
-              value={draft.kind}
-              onValueChange={(next) => patchDraft({ kind: next as SiteKind })}
-              options={[
-                { value: "proxy", label: t("siteForm.kindProxy") },
-                { value: "redirect", label: t("siteForm.kindRedirect") },
-              ]}
-            />
-          </Field>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field
-              label={t("siteForm.hostname")}
-              hint={
-                hostUrl ? (
-                  <a
-                    href={hostUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                  >
-                    {t("common.openUrl", { url: hostUrl })}
-                    <ExternalLink className="size-3 opacity-70" />
-                  </a>
-                ) : undefined
-              }
-            >
+      <fieldset disabled={offline} className="min-w-0 space-y-6">
+        <Card>
+          <CardHeader
+            title={t("siteForm.nameCard")}
+            description={t("siteForm.nameCardHintEdit")}
+          />
+          <CardBody>
+            <div className="mb-5">
+              <SiteIconPicker
+                value={{
+                  iconUrl: draft.iconUrl,
+                  darkIconUrl: draft.darkIconUrl,
+                }}
+                onChange={(next) =>
+                  patchDraft({
+                    iconUrl: next.iconUrl,
+                    darkIconUrl: next.darkIconUrl,
+                  })
+                }
+                clientName={draft.name || draft.hostname}
+              />
+            </div>
+            <Field label={t("siteForm.name")}>
               <Input
-                value={draft.hostname}
-                onChange={(e) => patchDraft({ hostname: e.target.value })}
+                value={draft.name}
+                onChange={(e) => patchDraft({ name: e.target.value })}
+                placeholder="My app"
+                maxLength={50}
               />
             </Field>
-            {draft.kind === "proxy" ? (
-              <UpstreamField
-                value={draft.upstream}
-                onChange={(upstream) => patchDraft({ upstream })}
-                placeholder="app:3000"
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title={t("siteForm.details")} />
+          <CardBody>
+            <Field label={t("siteForm.kind")}>
+              <SelectField
+                value={draft.kind}
+                onValueChange={(next) => patchDraft({ kind: next as SiteKind })}
+                options={[
+                  { value: "proxy", label: t("siteForm.kindProxy") },
+                  { value: "redirect", label: t("siteForm.kindRedirect") },
+                ]}
               />
-            ) : (
-              <Field label={t("siteForm.targetUrl")}>
+            </Field>
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field
+                label={t("siteForm.hostname")}
+                hint={
+                  hostUrl ? (
+                    <a
+                      href={hostUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+                    >
+                      {t("common.openUrl", { url: hostUrl })}
+                      <ExternalLink className="size-3 opacity-70" />
+                    </a>
+                  ) : undefined
+                }
+              >
                 <Input
-                  value={draft.redirectUrl}
-                  onChange={(e) => patchDraft({ redirectUrl: e.target.value })}
-                  placeholder="https://new.example.com"
+                  value={draft.hostname}
+                  onChange={(e) => patchDraft({ hostname: e.target.value })}
+                />
+              </Field>
+              {draft.kind === "proxy" ? (
+                <UpstreamField
+                  value={draft.upstream}
+                  onChange={(upstream) => patchDraft({ upstream })}
+                  placeholder="app:3000"
+                />
+              ) : (
+                <Field label={t("siteForm.targetUrl")}>
+                  <Input
+                    value={draft.redirectUrl}
+                    onChange={(e) =>
+                      patchDraft({ redirectUrl: e.target.value })
+                    }
+                    placeholder="https://new.example.com"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </Field>
+              )}
+            </div>
+
+            {draft.kind === "redirect" ? (
+              <div className="mb-4 space-y-1">
+                <SwitchRow
+                  label={t("siteForm.preservePath")}
+                  checked={draft.redirectPreservePath}
+                  onChange={(redirectPreservePath) =>
+                    patchDraft({ redirectPreservePath })
+                  }
+                />
+                <Field label={t("siteForm.statusCode")}>
+                  <SelectField
+                    value={String(draft.redirectStatusCode)}
+                    onValueChange={(next) =>
+                      patchDraft({
+                        redirectStatusCode: Number(next) as
+                          301 | 302 | 307 | 308,
+                      })
+                    }
+                    options={[
+                      { value: "301", label: t("siteForm.status301") },
+                      { value: "302", label: t("siteForm.status302") },
+                      { value: "307", label: t("siteForm.status307") },
+                      { value: "308", label: t("siteForm.status308") },
+                    ]}
+                  />
+                </Field>
+              </div>
+            ) : null}
+
+            <SiteProxySwitches
+              value={draft.flags}
+              onChange={(flags) => patchDraft({ flags })}
+              hideWebsockets={draft.kind === "redirect"}
+            />
+          </CardBody>
+        </Card>
+
+        {draft.flags.sslEnabled ? (
+          <Card>
+            <CardHeader
+              title={t("certMode.cardTitle")}
+              description={t("certMode.cardHint")}
+            />
+            <CardBody>
+              <p className="mb-3 text-xs text-muted-foreground">
+                {t("certMode.currentMode", { mode: storedCertMode })}
+              </p>
+              {offline ? (
+                <p>{certModeValue.certSubjects.join(", ")}</p>
+              ) : (
+                <CertModeSelect
+                  hostname={draft.hostname}
+                  value={certModeValue}
+                  onChange={setCertModeValue}
+                  preferExisting
+                  defaultAcmeEmail={defaultAcmeEmail}
+                  disabled={certBusy}
+                />
+              )}
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  disabled={offline}
+                  loading={certBusy}
+                  onClick={() => void applyCertificate()}
+                >
+                  {t("certMode.apply")}
+                </Button>
+              </div>
+            </CardBody>
+          </Card>
+        ) : null}
+
+        {draft.kind === "proxy" ? (
+          <Card>
+            <CardHeader title={t("siteForm.advanced")} />
+            <CardBody>
+              <Field
+                label={t("siteForm.rootRedirect")}
+                hint={t("siteForm.rootRedirectHint")}
+              >
+                <Input
+                  value={draft.rootRedirect}
+                  onChange={(e) => patchDraft({ rootRedirect: e.target.value })}
+                  placeholder="/admin"
                   autoComplete="off"
                   spellCheck={false}
                 />
               </Field>
-            )}
-          </div>
 
-          {draft.kind === "redirect" ? (
-            <div className="mb-4 space-y-1">
-              <SwitchRow
-                label={t("siteForm.preservePath")}
-                checked={draft.redirectPreservePath}
-                onChange={(redirectPreservePath) =>
-                  patchDraft({ redirectPreservePath })
-                }
-              />
-              <Field label={t("siteForm.statusCode")}>
+              <Field
+                label={t("siteForm.customHeaders")}
+                hint={t("siteForm.customHeadersHint")}
+              >
+                <div className="space-y-3">
+                  <HeaderPairsEditor
+                    values={draft.customHeaders}
+                    onChange={(customHeaders) => patchDraft({ customHeaders })}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      patchDraft({
+                        customHeaders: mergeHeaderPresets(
+                          draft.customHeaders,
+                          FORWARD_AUTH_CLAIM_HEADERS,
+                        ),
+                      })
+                    }
+                  >
+                    {t("siteForm.addIdentityHeaders")}
+                  </Button>
+                </div>
+              </Field>
+
+              {draft.authMode === "forward_auth" ? (
+                <div className="space-y-2">
+                  <SwitchRow
+                    label={t("siteForm.headerDebug")}
+                    description={t("siteForm.headerDebugHint")}
+                    checked={draft.headerDebugEnabled}
+                    onChange={(headerDebugEnabled) =>
+                      patchDraft({ headerDebugEnabled })
+                    }
+                  />
+                  {draft.headerDebugEnabled && draft.hostname.trim() ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("siteForm.headerDebugLink")}{" "}
+                      <a
+                        className="font-mono text-foreground underline-offset-2 hover:underline"
+                        href={`https://${draft.hostname.trim()}/.pocket-caddy/headers`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {`https://${draft.hostname.trim()}/.pocket-caddy/headers`}
+                      </a>
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </CardBody>
+          </Card>
+        ) : null}
+
+        {draft.kind === "proxy" ? (
+          <Card>
+            <CardHeader
+              title={t("siteForm.auth")}
+              description={t("siteForm.authHint")}
+            />
+            <CardBody>
+              <Field label={t("siteForm.authMode")}>
                 <SelectField
-                  value={String(draft.redirectStatusCode)}
+                  value={draft.authMode}
                   onValueChange={(next) =>
-                    patchDraft({
-                      redirectStatusCode: Number(next) as 301 | 302 | 307 | 308,
-                    })
+                    patchDraft({ authMode: next as AuthMode })
                   }
                   options={[
-                    { value: "301", label: t("siteForm.status301") },
-                    { value: "302", label: t("siteForm.status302") },
-                    { value: "307", label: t("siteForm.status307") },
-                    { value: "308", label: t("siteForm.status308") },
+                    { value: "none", label: t("siteForm.authNone") },
+                    { value: "app_oidc", label: t("siteForm.authAppOidc") },
+                    { value: "forward_auth", label: t("siteForm.authForward") },
                   ]}
                 />
               </Field>
-            </div>
-          ) : null}
 
-          <SiteProxySwitches
-            value={draft.flags}
-            onChange={(flags) => patchDraft({ flags })}
-            hideWebsockets={draft.kind === "redirect"}
-          />
-        </CardBody>
-      </Card>
+              {pocketIdClientId ? (
+                <p className="mb-4 text-xs text-muted-foreground">
+                  Pocket ID client:{" "}
+                  <code className="rounded bg-muted px-1 py-0.5">
+                    {pocketIdClientId}
+                  </code>
+                </p>
+              ) : null}
 
-      {draft.flags.sslEnabled ? (
-        <Card>
+              {enablingForwardAuth ? (
+                <Alert tone="neutral">
+                  {t("siteForm.forwardAuthEnabling")}
+                </Alert>
+              ) : null}
+
+              {draft.authMode === "app_oidc" ? (
+                <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
+                  {!pocketIdClientId ? (
+                    <>
+                      <div className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          id="edit-bootstrap-oidc"
+                          checked={draft.bootstrapOidc}
+                          onCheckedChange={(checked) =>
+                            patchDraft({ bootstrapOidc: checked === true })
+                          }
+                        />
+                        <Label
+                          htmlFor="edit-bootstrap-oidc"
+                          className="font-normal"
+                        >
+                          {t("siteForm.bootstrapOidc")}
+                        </Label>
+                      </div>
+                      {draft.bootstrapOidc ? (
+                        <Field label={t("siteForm.callbacks")}>
+                          <StringListEditor
+                            values={draft.oidcCallbacks}
+                            onChange={(oidcCallbacks) =>
+                              patchDraft({ oidcCallbacks })
+                            }
+                            placeholder={`https://${draft.hostname || "app.example.com"}/oauth/callback`}
+                            addLabel={t("common.add")}
+                          />
+                        </Field>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {t("siteForm.oidcLinked")}
+                    </p>
+                  )}
+                </div>
+              ) : null}
+
+              {draft.authMode === "forward_auth" ? (
+                <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
+                  <OidcClientSelect
+                    value={draft.selectedOidcClientId}
+                    onChange={(selectedOidcClientId) =>
+                      patchDraft({ selectedOidcClientId })
+                    }
+                  />
+                  <Field label={t("siteForm.protectMode")}>
+                    <SelectField
+                      value={draft.protectMode}
+                      onValueChange={(next) =>
+                        patchDraft({ protectMode: next as ProtectMode })
+                      }
+                      options={[
+                        { value: "all", label: t("siteForm.protectAll") },
+                        {
+                          value: "include",
+                          label: t("siteForm.protectInclude"),
+                        },
+                        {
+                          value: "exclude",
+                          label: t("siteForm.protectExclude"),
+                        },
+                      ]}
+                    />
+                  </Field>
+                  {draft.protectMode !== "all" ? (
+                    <Field
+                      label={t("siteForm.pathPatterns")}
+                      hint={t("siteForm.pathPatternsHint")}
+                    >
+                      <StringListEditor
+                        values={draft.pathPatterns}
+                        onChange={(pathPatterns) =>
+                          patchDraft({ pathPatterns })
+                        }
+                        placeholder={
+                          draft.protectMode === "include"
+                            ? "/admin/*"
+                            : "/assets/*"
+                        }
+                        addLabel={t("common.add")}
+                      />
+                    </Field>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {draft.authMode === "app_oidc" ||
+              draft.authMode === "forward_auth" ? (
+                <Field
+                  label={t("siteForm.allowedGroups")}
+                  hint={t("siteForm.allowedGroupsHint")}
+                >
+                  <GroupTagsInput
+                    groups={groups}
+                    value={draft.allowedGroups}
+                    onChange={(allowedGroups) => patchDraft({ allowedGroups })}
+                  />
+                </Field>
+              ) : null}
+            </CardBody>
+          </Card>
+        ) : null}
+
+        <Card className="border-destructive/40">
           <CardHeader
-            title={t("certMode.cardTitle")}
-            description={t("certMode.cardHint")}
+            title={t("siteForm.dangerZone")}
+            description={t("siteForm.dangerHint")}
+            className="text-destructive"
           />
           <CardBody>
-            <p className="mb-3 text-xs text-muted-foreground">
-              {t("certMode.currentMode", { mode: storedCertMode })}
+            <p className="mb-3 text-sm text-muted-foreground">
+              {t("common.typeToConfirm", {
+                label: t("sites.confirmHostname"),
+              })}
             </p>
-            <CertModeSelect
-              hostname={draft.hostname}
-              value={certModeValue}
-              onChange={setCertModeValue}
-              preferExisting
-              defaultAcmeEmail={defaultAcmeEmail}
-              disabled={certBusy}
-            />
-            <div className="mt-4">
+            <div className="mb-4 flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-lg border border-border/80 bg-muted/40 px-3 py-2 font-mono text-sm">
+                {draft.hostname}
+              </code>
               <Button
                 type="button"
-                loading={certBusy}
-                onClick={() => void applyCertificate()}
+                variant="outline"
+                size="icon"
+                aria-label={
+                  hostnameCopied
+                    ? t("common.copied")
+                    : t("common.copyValue", {
+                        label: t("sites.confirmHostname"),
+                      })
+                }
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(draft.hostname);
+                  } catch {
+                    const ta = document.createElement("textarea");
+                    ta.value = draft.hostname;
+                    ta.style.position = "fixed";
+                    ta.style.left = "-9999px";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(ta);
+                  }
+
+                  setHostnameCopied(true);
+                }}
               >
-                {t("certMode.apply")}
+                {hostnameCopied ? (
+                  <Check className="size-4 text-success" />
+                ) : (
+                  <Copy className="size-4" />
+                )}
               </Button>
             </div>
-          </CardBody>
-        </Card>
-      ) : null}
-
-      {draft.kind === "proxy" ? (
-        <Card>
-          <CardHeader title={t("siteForm.advanced")} />
-          <CardBody>
-            <Field
-              label={t("siteForm.rootRedirect")}
-              hint={t("siteForm.rootRedirectHint")}
-            >
+            <Field label={t("siteForm.confirmHostname")}>
               <Input
-                value={draft.rootRedirect}
-                onChange={(e) => patchDraft({ rootRedirect: e.target.value })}
-                placeholder="/admin"
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                placeholder={draft.hostname}
                 autoComplete="off"
                 spellCheck={false}
               />
             </Field>
-
-            <Field
-              label={t("siteForm.customHeaders")}
-              hint={t("siteForm.customHeadersHint")}
-            >
-              <div className="space-y-3">
-                <HeaderPairsEditor
-                  values={draft.customHeaders}
-                  onChange={(customHeaders) => patchDraft({ customHeaders })}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    patchDraft({
-                      customHeaders: mergeHeaderPresets(
-                        draft.customHeaders,
-                        FORWARD_AUTH_CLAIM_HEADERS,
-                      ),
-                    })
-                  }
-                >
-                  {t("siteForm.addIdentityHeaders")}
-                </Button>
-              </div>
-            </Field>
-
-            {draft.authMode === "forward_auth" ? (
-              <div className="space-y-2">
-                <SwitchRow
-                  label={t("siteForm.headerDebug")}
-                  description={t("siteForm.headerDebugHint")}
-                  checked={draft.headerDebugEnabled}
-                  onChange={(headerDebugEnabled) =>
-                    patchDraft({ headerDebugEnabled })
-                  }
-                />
-                {draft.headerDebugEnabled && draft.hostname.trim() ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t("siteForm.headerDebugLink")}{" "}
-                    <a
-                      className="font-mono text-foreground underline-offset-2 hover:underline"
-                      href={`https://${draft.hostname.trim()}/.pocket-caddy/headers`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {`https://${draft.hostname.trim()}/.pocket-caddy/headers`}
-                    </a>
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </CardBody>
-        </Card>
-      ) : null}
-
-      {draft.kind === "proxy" ? (
-        <Card>
-          <CardHeader
-            title={t("siteForm.auth")}
-            description={t("siteForm.authHint")}
-          />
-          <CardBody>
-            <Field label={t("siteForm.authMode")}>
-              <SelectField
-                value={draft.authMode}
-                onValueChange={(next) =>
-                  patchDraft({ authMode: next as AuthMode })
-                }
-                options={[
-                  { value: "none", label: t("siteForm.authNone") },
-                  { value: "app_oidc", label: t("siteForm.authAppOidc") },
-                  { value: "forward_auth", label: t("siteForm.authForward") },
-                ]}
-              />
-            </Field>
-
-            {pocketIdClientId ? (
-              <p className="mb-4 text-xs text-muted-foreground">
-                Pocket ID client:{" "}
-                <code className="rounded bg-muted px-1 py-0.5">
-                  {pocketIdClientId}
-                </code>
-              </p>
-            ) : null}
-
-            {enablingForwardAuth ? (
-              <Alert tone="neutral">{t("siteForm.forwardAuthEnabling")}</Alert>
-            ) : null}
-
-            {draft.authMode === "app_oidc" ? (
-              <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
-                {!pocketIdClientId ? (
-                  <>
-                    <div className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        id="edit-bootstrap-oidc"
-                        checked={draft.bootstrapOidc}
-                        onCheckedChange={(checked) =>
-                          patchDraft({ bootstrapOidc: checked === true })
-                        }
-                      />
-                      <Label
-                        htmlFor="edit-bootstrap-oidc"
-                        className="font-normal"
-                      >
-                        {t("siteForm.bootstrapOidc")}
-                      </Label>
-                    </div>
-                    {draft.bootstrapOidc ? (
-                      <Field label={t("siteForm.callbacks")}>
-                        <StringListEditor
-                          values={draft.oidcCallbacks}
-                          onChange={(oidcCallbacks) =>
-                            patchDraft({ oidcCallbacks })
-                          }
-                          placeholder={`https://${draft.hostname || "app.example.com"}/oauth/callback`}
-                          addLabel={t("common.add")}
-                        />
-                      </Field>
-                    ) : null}
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    {t("siteForm.oidcLinked")}
-                  </p>
-                )}
-              </div>
-            ) : null}
-
-            {draft.authMode === "forward_auth" ? (
-              <div className="mb-4 space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
-                <OidcClientSelect
-                  value={draft.selectedOidcClientId}
-                  onChange={(selectedOidcClientId) =>
-                    patchDraft({ selectedOidcClientId })
-                  }
-                />
-                <Field label={t("siteForm.protectMode")}>
-                  <SelectField
-                    value={draft.protectMode}
-                    onValueChange={(next) =>
-                      patchDraft({ protectMode: next as ProtectMode })
-                    }
-                    options={[
-                      { value: "all", label: t("siteForm.protectAll") },
-                      { value: "include", label: t("siteForm.protectInclude") },
-                      { value: "exclude", label: t("siteForm.protectExclude") },
-                    ]}
-                  />
-                </Field>
-                {draft.protectMode !== "all" ? (
-                  <Field
-                    label={t("siteForm.pathPatterns")}
-                    hint={t("siteForm.pathPatternsHint")}
-                  >
-                    <StringListEditor
-                      values={draft.pathPatterns}
-                      onChange={(pathPatterns) => patchDraft({ pathPatterns })}
-                      placeholder={
-                        draft.protectMode === "include"
-                          ? "/admin/*"
-                          : "/assets/*"
-                      }
-                      addLabel={t("common.add")}
-                    />
-                  </Field>
-                ) : null}
-              </div>
-            ) : null}
-
-            {draft.authMode === "app_oidc" ||
-            draft.authMode === "forward_auth" ? (
-              <Field
-                label={t("siteForm.allowedGroups")}
-                hint={t("siteForm.allowedGroupsHint")}
-              >
-                <GroupTagsInput
-                  groups={groups}
-                  value={draft.allowedGroups}
-                  onChange={(allowedGroups) => patchDraft({ allowedGroups })}
-                />
-              </Field>
-            ) : null}
-          </CardBody>
-        </Card>
-      ) : null}
-
-      <Card className="border-destructive/40">
-        <CardHeader
-          title={t("siteForm.dangerZone")}
-          description={t("siteForm.dangerHint")}
-          className="text-destructive"
-        />
-        <CardBody>
-          <p className="mb-3 text-sm text-muted-foreground">
-            {t("common.typeToConfirm", {
-              label: t("sites.confirmHostname"),
-            })}
-          </p>
-          <div className="mb-4 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-lg border border-border/80 bg-muted/40 px-3 py-2 font-mono text-sm">
-              {draft.hostname}
-            </code>
             <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={
-                hostnameCopied
-                  ? t("common.copied")
-                  : t("common.copyValue", {
-                      label: t("sites.confirmHostname"),
-                    })
+              variant="destructive"
+              loading={deleting}
+              disabled={
+                deleting ||
+                busy ||
+                deleteConfirm.trim() !== draft.hostname.trim()
               }
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(draft.hostname);
-                } catch {
-                  const ta = document.createElement("textarea");
-                  ta.value = draft.hostname;
-                  ta.style.position = "fixed";
-                  ta.style.left = "-9999px";
-                  document.body.appendChild(ta);
-                  ta.select();
-                  document.execCommand("copy");
-                  document.body.removeChild(ta);
-                }
-
-                setHostnameCopied(true);
-              }}
+              onClick={() => void remove()}
             >
-              {hostnameCopied ? (
-                <Check className="size-4 text-success" />
-              ) : (
-                <Copy className="size-4" />
-              )}
+              {t("siteForm.deleteSite")}
             </Button>
-          </div>
-          <Field label={t("siteForm.confirmHostname")}>
-            <Input
-              value={deleteConfirm}
-              onChange={(e) => setDeleteConfirm(e.target.value)}
-              placeholder={draft.hostname}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </Field>
-          <Button
-            variant="destructive"
-            loading={deleting}
-            disabled={
-              deleting || busy || deleteConfirm.trim() !== draft.hostname.trim()
-            }
-            onClick={() => void remove()}
-          >
-            {t("siteForm.deleteSite")}
-          </Button>
-        </CardBody>
-      </Card>
-
+          </CardBody>
+        </Card>
+      </fieldset>
       <FloatingDirtyBar
         dirty={dirty}
         busy={busy}
@@ -915,7 +947,7 @@ export function SiteEditPage() {
         detail={draft.hostname || draft.name || undefined}
         saveLabel={t("siteForm.saveCta")}
         discardLabel={t("common.discard")}
-        saveDisabled={!canSave}
+        saveDisabled={offline || !canSave}
         onSave={() => void save()}
         onDiscard={discard}
         onClearError={() => setError(null)}

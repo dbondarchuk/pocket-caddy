@@ -1,6 +1,5 @@
 import { X509Certificate } from "node:crypto";
 import tls from "node:tls";
-import type { CaddyClient } from "./client.js";
 
 export type ServedCertificateInfo = {
   hostname: string;
@@ -18,10 +17,9 @@ export type TlsAutomationSummary = {
   onDemand?: unknown;
 };
 
-export async function readTlsAutomation(
-  client: CaddyClient,
-): Promise<TlsAutomationSummary> {
-  const config = await client.getConfig();
+export function readTlsAutomation(
+  config: Record<string, unknown>,
+): TlsAutomationSummary {
   const apps = (config.apps ?? {}) as Record<string, unknown>;
   const tlsApp = (apps.tls ?? {}) as {
     automation?: { policies?: unknown[]; on_demand?: unknown };
@@ -144,10 +142,5 @@ function parsePeer(
 export async function inspectConfiguredHosts(
   hostnames: string[],
 ): Promise<ServedCertificateInfo[]> {
-  const results: ServedCertificateInfo[] = [];
-  for (const host of hostnames) {
-    results.push(await inspectServedCertificate(host));
-  }
-
-  return results;
+  return Promise.all(hostnames.map((host) => inspectServedCertificate(host)));
 }
